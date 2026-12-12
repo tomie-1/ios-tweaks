@@ -12,6 +12,7 @@ TWEAK_DIR="$(cd "$1" && pwd)"
 mkdir -p "$2"
 OUT="$(cd "$2" && pwd)"
 
+EXTRA_SOURCES=()
 # shellcheck disable=SC1090
 source "$TWEAK_DIR/tweak.env"
 
@@ -42,8 +43,15 @@ COMMON=(-isysroot "$SDK" -dynamiclib -fobjc-arc -fmodules -Oz
 
 echo "[*] $TWEAK_NAME  sdk=$SDK  ios>=$MIN_IOS"
 
+SOURCES=("$TWEAK_DIR/$SRC")
+if (( ${#EXTRA_SOURCES[@]} )); then
+  for file in "${EXTRA_SOURCES[@]}"; do
+    SOURCES+=("$TWEAK_DIR/$file")
+  done
+fi
+
 xcrun --sdk iphoneos clang -target "arm64-apple-ios$MIN_IOS" "${COMMON[@]}" \
-    -install_name "$INSTALL_PATH" -o "$OUT/$TWEAK_NAME.dylib" "$TWEAK_DIR/$SRC"
+    -install_name "$INSTALL_PATH" -o "$OUT/$TWEAK_NAME.dylib" "${SOURCES[@]}"
 
 strip -x "$OUT/$TWEAK_NAME.dylib" 2>/dev/null || true
 if command -v ldid >/dev/null 2>&1; then

@@ -12,340 +12,19 @@
 #include <mach/vm_map.h>
 #include <libkern/OSCacheControl.h>
 #import <objc/message.h>
-#import <stdarg.h>
-#import <UserNotifications/UserNotifications.h>
+#import "Core/Logger.h"
+#import "UI/Settings.h"
+#import "Features/Notifications.h"
 
-// 统一命名：soulfx_<功能>（不带版本后缀；改名走 SoulCfgMigrate 迁移）
-static NSString * const kDiceEnabledKey     = @"soulfx_dice_enabled";
-static NSString * const kRecallBlockedKey   = @"soulfx_recall_blocked";
-static NSString * const kLegacyRecallBlockedKey = @"soul_fx_recall_blocked_v1";
-
-static NSString * const kFxSnapUnlock    = @"soulfx_snap_unlock";
-static NSString * const kFxSaveNoWM      = @"soulfx_save_nowm";
-static NSString * const kFxShareHome     = @"soulfx_share_home";
-static NSString * const kFxAntiRecall    = @"soulfx_anti_recall";
-static NSString * const kFxOwnRecall     = @"soulfx_own_recall";
-static NSString * const kFxMuteMatchBgm  = @"soulfx_mute_match_bgm";
-static NSString * const kFxBlockInput    = @"soulfx_block_input";
-static NSString * const kFxGiftFree      = @"soulfx_gift_free";
-static NSString * const kFxEtiquetteFree = @"soulfx_etiquette_free";
-static NSString * const kFxDebugLog      = @"soulfx_debug_log";
-
-// —— 2026-10-08 新增批次 ——
-static NSString * const kFxPickerFree    = @"soulfx_picker_free";
-static NSString * const kFxNoSplashAd    = @"soulfx_no_splash_ad";
-static NSString * const kFxNoTeenPopup   = @"soulfx_no_teen_popup";
-static NSString * const kFxNoAds         = @"soulfx_no_ads";
-static NSString * const kFxAutoVoiceText = @"soulfx_auto_voice_text";
-static NSString * const kFxBlockRead     = @"soulfx_block_read";
-static NSString * const kFxAutoRead      = @"soulfx_auto_read";
-static NSString * const kFxNoCloseFriend = @"soulfx_no_close_friend";
-static NSString * const kFxClearNotif    = @"soulfx_clear_notif";
-static NSString * const kFxVoiceUnlock   = @"soulfx_voice_unlock";
-
-#pragma mark - 插件独立目录（不写 App 自身配置）
-
-// 插件所有数据统一放在 <App容器>/Library/Preferences/SoulFX/
-//   config.plist  开关配置
-//   soulfx.log    调试日志（开关打开后才写）
-//   recall.plist  防撤回角标记录
-//   skip.txt      调试跳过分组
-static NSString *SoulFXDir(void) {
-    static NSString *dir = nil;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Preferences/SoulFX"];
-        [[NSFileManager defaultManager] createDirectoryAtPath:dir
-                                  withIntermediateDirectories:YES attributes:nil error:NULL];
-    });
-    return dir;
-}
-static NSString *SoulFXPath(NSString *name) {
-    return [SoulFXDir() stringByAppendingPathComponent:name];
-}
-
-static NSMutableDictionary *gSoulCfg = nil;
-static NSLock *gSoulCfgLock = nil;
-
-// 旧键名 -> 新键名（v1 时代用 soul_ / soul_fx_ 前缀 + _v1 后缀）
-static NSDictionary<NSString *, NSString *> *SoulLegacyKeyMap(void) {
-    static NSDictionary *m = nil;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        m = @{ @"soul_dice_tweak_enabled_v1": kDiceEnabledKey,
-               @"soul_fx_snap_unlock_v1": kFxSnapUnlock,
-               @"soul_fx_snap_multi_v1": kFxSnapUnlock,
-               @"soul_fx_save_nowm_v1": kFxSaveNoWM,
-               @"soul_fx_share_free_v1": kFxSaveNoWM,
-               @"soul_fx_share_home_v1": kFxShareHome,
-               @"soul_fx_anti_recall_v1": kFxAntiRecall,
-               @"soul_fx_own_recall_v1": kFxOwnRecall,
-               @"soul_fx_mute_match_bgm_v1": kFxMuteMatchBgm,
-               @"soul_fx_block_input_v1": kFxBlockInput,
-               @"soul_fx_block_view_v1": kFxBlockInput,
-               @"soul_fx_gift_free_v1": kFxGiftFree,
-               @"soul_fx_qiyu_free_v1": kFxGiftFree,
-               @"soul_fx_etiquette_free_v1": kFxEtiquetteFree,
-               @"soulfx_snap_multi": kFxSnapUnlock,
-               @"soulfx_share_free": kFxSaveNoWM,
-               @"soulfx_block_view": kFxBlockInput,
-               @"soulfx_qiyu_free": kFxGiftFree,
-               @"soulfx_group_recall": kFxAntiRecall,
-               @"soul_fx_net_log_v1": kFxDebugLog,
-               @"soulfx_net_log": kFxDebugLog,
-               @"soulfx_file_log": kFxDebugLog };
-    });
-    return m;
-}
-
-// 启动时把旧键名统一成新键名，来源三处：现有 config.plist、App 自身 NSUserDefaults、旧 suite。
-// 幂等：新键已存在就只删旧键；日期类键是字符串，按原类型保留。
-static void SoulCfgMigrate(void) {
-    NSUserDefaults *std = [NSUserDefaults standardUserDefaults];
-    NSUserDefaults *old = [[NSUserDefaults alloc] initWithSuiteName:@"com.soulapp.soulfx"];
-    [SoulLegacyKeyMap() enumerateKeysAndObjectsUsingBlock:^(NSString *oldKey, NSString *newKey, BOOL *stop) {
-        if (gSoulCfg[newKey] == nil) {
-            id v = gSoulCfg[oldKey];
-            if (v == nil) v = [std objectForKey:oldKey];
-            if (v == nil) v = [old objectForKey:oldKey];
-            if (v != nil) gSoulCfg[newKey] = [v isKindOfClass:[NSString class]] ? v : @([v boolValue]);
-        }
-        [gSoulCfg removeObjectForKey:oldKey];
-    }];
-    NSDictionary *rec = [NSDictionary dictionaryWithContentsOfFile:SoulFXPath(@"recall.plist")];
-    if (rec[kRecallBlockedKey] == nil) {
-        id arr = rec[kLegacyRecallBlockedKey];
-        if (arr == nil) arr = [old arrayForKey:kLegacyRecallBlockedKey];
-        if ([arr isKindOfClass:[NSArray class]] && [arr count]) {
-            [@{kRecallBlockedKey: arr} writeToFile:SoulFXPath(@"recall.plist") atomically:YES];
-        }
-    }
-}
-
-static void SoulCfgLoad(void) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        gSoulCfgLock = [NSLock new];
-        NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:SoulFXPath(@"config.plist")];
-        gSoulCfg = saved ? [saved mutableCopy] : [NSMutableDictionary dictionary];
-        SoulCfgMigrate();
-        [gSoulCfg writeToFile:SoulFXPath(@"config.plist") atomically:YES];
-    });
-}
-static void SoulCfgSave(void) {
-    [gSoulCfg writeToFile:SoulFXPath(@"config.plist") atomically:YES];
-}
-
-#pragma mark - 日志
-
-// 默认只写系统日志；打开「调试日志」后才落盘到 SoulFX/soulfx.log
-static BOOL SoulFileLogOn(void) {
-    SoulCfgLoad();
-    [gSoulCfgLock lock];
-    id o = gSoulCfg[kFxDebugLog];
-    BOOL v = (o == nil) ? NO : [o boolValue];
-    [gSoulCfgLock unlock];
-    return v;
-}
-
-static void SoulLog(NSString *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
-    va_end(ap);
-    NSLog(@"[SoulDice] %@", msg);
-    if (!SoulFileLogOn()) return;
-    NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
-    FILE *f = fopen(SoulFXPath(@"soulfx.log").fileSystemRepresentation, "a");
-    if (f) { fputs(line.UTF8String, f); fclose(f); }
-}
-
-#pragma mark - 开关
-
-static BOOL SoulDef(NSString *key) {
-    SoulCfgLoad();
-    [gSoulCfgLock lock];
-    BOOL v = [gSoulCfg[key] boolValue];
-    [gSoulCfgLock unlock];
-    return v;
-}
-static BOOL SoulDefOn(NSString *key, BOOL defValue) {
-    SoulCfgLoad();
-    [gSoulCfgLock lock];
-    id o = gSoulCfg[key];
-    BOOL v = (o == nil) ? defValue : [o boolValue];
-    [gSoulCfgLock unlock];
-    return v;
-}
-static NSString *SoulCfgString(NSString *key) {
-    SoulCfgLoad();
-    [gSoulCfgLock lock];
-    id o = gSoulCfg[key];
-    NSString *s = [o isKindOfClass:[NSString class]] ? o : nil;
-    [gSoulCfgLock unlock];
-    return s;
-}
 static void SoulSyncLoveBellPatch(void);
-
-static void SoulSetDef(NSString *key, BOOL on) {
-    SoulCfgLoad();
-    [gSoulCfgLock lock];
-    gSoulCfg[key] = @(on);
-    SoulCfgSave();
-    [gSoulCfgLock unlock];
+void SoulSetDef(NSString *key, BOOL on) {
+    SoulSaveSwitch(key, on);
     SoulLog(@"toggle %@ -> %d", key, (int)on);
     if ([key isEqualToString:kFxGiftFree]) {
         dispatch_async(dispatch_get_main_queue(), ^{ SoulSyncLoveBellPatch(); });
     }
 }
-static void SoulSetCfgString(NSString *key, NSString *val) {
-    SoulCfgLoad();
-    [gSoulCfgLock lock];
-    if (val) gSoulCfg[key] = val; else [gSoulCfg removeObjectForKey:key];
-    SoulCfgSave();
-    [gSoulCfgLock unlock];
-}
 static BOOL SoulDiceOn(void) { return SoulDef(kDiceEnabledKey); }
-
-// 面板分组：@[ @{@"title": 分组名, @"items": @[ @[标题, 键, 默认] ... ]} ... ]
-static NSArray<NSDictionary *> *SoulFxSections(void) {
-    return @[
-        @{ @"title": @"聊天与消息", @"items": @[
-            @[@"自定义骰子 / 猜拳",          kDiceEnabledKey,  @NO],
-            @[@"防撤回（私聊 / 群聊）",      kFxAntiRecall,    @NO],
-            @[@"超2分钟也能撤回自己消息",    kFxOwnRecall,     @YES],
-            @[@"禁止上报状态（输入 / 查看主页）", kFxBlockInput, @NO],
-            @[@"禁止上报「已读」回执",       kFxBlockRead,     @NO],
-            @[@"收到消息自动已读",           kFxAutoRead,      @NO],
-            @[@"语音消息自动转文字",         kFxAutoVoiceText, @NO],
-            @[@"禁止弹「挚友」邀请",         kFxNoCloseFriend, @NO],
-            @[@"去除青少年弹窗",             kFxNoTeenPopup,   @NO],
-            @[@"回前台自动清除通知",         kFxClearNotif,    @NO],
-        ]},
-        @{ @"title": @"图片 / 视频 / 分享", @"items": @[
-            @[@"阅后即焚解锁（截屏 / 多次查看）", kFxSnapUnlock, @NO],
-            @[@"保存 / 分享：无水印 + 无限制", kFxSaveNoWM,    @NO],
-            @[@"去除主页分享限制（隐私防护）", kFxShareHome,   @NO],
-            @[@"解除图片 / 视频选择数量上限", kFxPickerFree,   @NO],
-        ]},
-        @{ @"title": @"限制与体验", @"items": @[
-            @[@"去除送礼限制（聊天 / 奇遇铃）", kFxGiftFree,    @NO],
-            @[@"去除礼仪分限制",             kFxEtiquetteFree, @NO],
-            @[@"关闭匹配背景音乐",           kFxMuteMatchBgm,  @NO],
-            @[@"跳过开屏 / 启动广告",        kFxNoSplashAd,    @NO],
-            @[@"去除广告（信息流 / 搜索 / 评论 / 聊天）", kFxNoAds, @NO],
-            @[@"语音消息解锁装扮",           kFxVoiceUnlock,   @NO],
-        ]},
-        @{ @"title": @"调试", @"items": @[
-            @[@"调试日志（请求日志 + 落盘）", kFxDebugLog,      @NO],
-        ]},
-    ];
-}
-
-#pragma mark - 窗口 / 顶层控制器
-
-static UIWindow *SoulKeyWindow(void) {
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
-        if (scene.activationState != UISceneActivationStateForegroundActive) continue;
-        for (UIWindow *w in ((UIWindowScene *)scene).windows) {
-            if (w.isKeyWindow) return w;
-        }
-    }
-    return UIApplication.sharedApplication.keyWindow;
-}
-
-static UIViewController *SoulTopViewController(void) {
-    UIWindow *keyWindow = SoulKeyWindow();
-    UIViewController *vc = keyWindow.rootViewController;
-    while (vc.presentedViewController && !vc.presentedViewController.isBeingDismissed) {
-        vc = vc.presentedViewController;
-    }
-    if ([vc isKindOfClass:[UINavigationController class]]) {
-        vc = ((UINavigationController *)vc).visibleViewController;
-    } else if ([vc isKindOfClass:[UITabBarController class]]) {
-        UIViewController *sel = ((UITabBarController *)vc).selectedViewController;
-        if ([sel isKindOfClass:[UINavigationController class]]) sel = ((UINavigationController *)sel).visibleViewController;
-        if (sel) vc = sel;
-    }
-    return vc;
-}
-
-static UIWindow *SoulHostWindow(void) {
-    UIWindow *w = SoulTopViewController().view.window;
-    if (w) return w;
-    return SoulKeyWindow();
-}
-
-#pragma mark - 主题（跟随 SOUL 实际深浅色）
-
-static BOOL SoulColorIsDark(UIColor *c) {
-    if (!c) return NO;
-    CGFloat r = 0, g = 0, b = 0, a = 1;
-    if ([c getRed:&r green:&g blue:&b alpha:&a]) {
-        if (a < 0.4) return NO;
-        CGFloat lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        return lum < 0.5;
-    }
-    CGFloat w = 0;
-    if ([c getWhite:&w alpha:&a]) { if (a < 0.4) return NO; return w < 0.5; }
-    return NO;
-}
-
-static BOOL SoulAppDark(void) {
-    UIWindow *w = SoulHostWindow();
-    if (w) {
-        if (w.overrideUserInterfaceStyle == UIUserInterfaceStyleDark) return YES;
-        if (w.overrideUserInterfaceStyle == UIUserInterfaceStyleLight) return NO;
-    }
-    UIView *v = SoulTopViewController().view;
-    int guard = 0;
-    while (v && guard++ < 24) {
-        UIColor *bg = v.backgroundColor;
-        if (bg && CGColorGetAlpha(bg.CGColor) > 0.5) return SoulColorIsDark(bg);
-        v = v.superview;
-    }
-    if (w && w.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark) return YES;
-    return NO;
-}
-
-static UIColor *SoulAccent(void) {
-    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
-        return (t.userInterfaceStyle == UIUserInterfaceStyleDark)
-            ? [UIColor colorWithRed:1.00 green:0.42 blue:0.55 alpha:1.0]
-            : [UIColor colorWithRed:0.98 green:0.28 blue:0.45 alpha:1.0];
-    }];
-}
-// 面板透明度：数值越高越不透明（这里比之前更实）
-static UIColor *SoulPanelBg(void) {
-    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
-        return (t.userInterfaceStyle == UIUserInterfaceStyleDark)
-            ? [UIColor colorWithRed:0.10 green:0.10 blue:0.12 alpha:0.99]
-            : [UIColor colorWithWhite:1.00 alpha:0.99];
-    }];
-}
-static UIColor *SoulRowBg(void) {
-    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
-        return (t.userInterfaceStyle == UIUserInterfaceStyleDark)
-            ? [UIColor colorWithRed:0.19 green:0.19 blue:0.22 alpha:0.98]
-            : [UIColor colorWithWhite:0.95 alpha:0.98];
-    }];
-}
-static UIColor *SoulRowHi(void) {
-    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
-        return (t.userInterfaceStyle == UIUserInterfaceStyleDark)
-            ? [UIColor colorWithRed:0.27 green:0.27 blue:0.31 alpha:1.0]
-            : [UIColor colorWithWhite:0.90 alpha:1.0];
-    }];
-}
-static UIColor *SoulText(void)    { return [UIColor labelColor]; }
-static UIColor *SoulHair(void) {
-    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
-        return (t.userInterfaceStyle == UIUserInterfaceStyleDark)
-            ? [UIColor colorWithWhite:1.0 alpha:0.16]
-            : [UIColor colorWithWhite:0.0 alpha:0.12];
-    }];
-}
 
 #pragma mark - hook 安装工具
 
@@ -368,367 +47,6 @@ static BOOL SoulClassImplements(Class c, SEL sel) {
     if (ms) free(ms);
     return found;
 }
-
-#pragma mark - 选择面板（竖向 / 跟随深浅色）
-
-typedef NS_ENUM(NSInteger, SoulGameMode) {
-    SoulGameModeDice = 0,
-    SoulGameModeFinger = 1,
-};
-
-@interface SoulPickerVC : UIViewController
-@property (nonatomic, assign) SoulGameMode mode;
-@property (nonatomic, copy) void (^onDone)(NSInteger value);
-@end
-
-@implementation SoulPickerVC {
-    NSInteger _selected;
-    NSMutableArray *_rows;
-}
-
-- (instancetype)initWithMode:(SoulGameMode)mode {
-    if ((self = [super init])) {
-        _mode = mode;
-        _selected = -1;
-        _rows = [NSMutableArray array];
-        self.modalPresentationStyle = UIModalPresentationOverFullScreen;
-        self.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
-    }
-    return self;
-}
-
-- (NSArray<NSArray *> *)options {
-    if (_mode == SoulGameModeDice) {
-        return @[@[@"随机", @(-1)], @[@"1 点", @1], @[@"2 点", @2], @[@"3 点", @3],
-                 @[@"4 点", @4], @[@"5 点", @5], @[@"6 点", @6]];
-    }
-    return @[@[@"随机", @(-1)], @[@"✋  布", @1], @[@"✌️  剪刀", @2], @[@"✊  石头", @3]];
-}
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.28];
-    [self.view addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(bgTapped:)]];
-
-    UIView *card = [[UIView alloc] init];
-    card.translatesAutoresizingMaskIntoConstraints = NO;
-    card.backgroundColor = SoulPanelBg();
-    card.layer.cornerRadius = 22;
-    card.layer.masksToBounds = YES;
-    [self.view addSubview:card];
-
-    UILabel *title = [[UILabel alloc] init];
-    title.translatesAutoresizingMaskIntoConstraints = NO;
-    title.text = (_mode == SoulGameModeDice) ? @"选择骰子点数" : @"选择猜拳";
-    title.textColor = SoulText();
-    title.font = [UIFont boldSystemFontOfSize:17];
-    title.textAlignment = NSTextAlignmentCenter;
-    [card addSubview:title];
-
-    UIStackView *stack = [[UIStackView alloc] init];
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.spacing = 8;
-    stack.distribution = UIStackViewDistributionFillEqually;
-
-    for (NSArray *o in [self options]) {
-        UIButton *row = [UIButton buttonWithType:UIButtonTypeCustom];
-        row.tag = [o[1] integerValue];
-        [row setTitle:o[0] forState:UIControlStateNormal];
-        [row setTitleColor:SoulText() forState:UIControlStateNormal];
-        row.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightMedium];
-        row.backgroundColor = SoulRowBg();
-        row.layer.cornerRadius = 14;
-        row.layer.borderWidth = 1.5;
-        row.layer.borderColor = [UIColor clearColor].CGColor;
-        [row addTarget:self action:@selector(rowTapped:) forControlEvents:UIControlEventTouchUpInside];
-        [row.heightAnchor constraintEqualToConstant:44].active = YES;
-        [stack addArrangedSubview:row];
-        [_rows addObject:row];
-    }
-    [card addSubview:stack];
-
-    UIButton *sendBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    sendBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [sendBtn setTitle:@"发送" forState:UIControlStateNormal];
-    [sendBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    sendBtn.titleLabel.font = [UIFont boldSystemFontOfSize:17];
-    sendBtn.backgroundColor = SoulAccent();
-    sendBtn.layer.cornerRadius = 23;
-    [sendBtn addTarget:self action:@selector(sendTapped:) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:sendBtn];
-
-    [NSLayoutConstraint activateConstraints:@[
-        [card.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:32],
-        [card.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-32],
-        [card.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-36],
-
-        [title.topAnchor constraintEqualToAnchor:card.topAnchor constant:18],
-        [title.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [title.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
-
-        [stack.topAnchor constraintEqualToAnchor:title.bottomAnchor constant:12],
-        [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
-
-        [sendBtn.topAnchor constraintEqualToAnchor:stack.bottomAnchor constant:14],
-        [sendBtn.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [sendBtn.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
-        [sendBtn.heightAnchor constraintEqualToConstant:46],
-        [sendBtn.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16],
-    ]];
-
-    [self refresh];
-}
-
-- (void)rowTapped:(UIButton *)b {
-    _selected = b.tag;
-    SoulLog(@"picker row tap -> %ld", (long)_selected);
-    [self refresh];
-}
-
-- (void)refresh {
-    for (UIButton *b in _rows) {
-        BOOL active = (b.tag == _selected);
-        b.backgroundColor = active ? SoulRowHi() : SoulRowBg();
-        b.layer.borderColor = active ? SoulAccent().CGColor : [UIColor clearColor].CGColor;
-        [b setTitleColor:active ? SoulAccent() : SoulText() forState:UIControlStateNormal];
-    }
-}
-
-- (void)bgTapped:(id)sender { [self cancelTapped:nil]; }
-
-- (void)sendTapped:(id)sender {
-    NSInteger v = _selected;
-    SoulLog(@"picker send tap -> %ld", (long)v);
-    void (^done)(NSInteger) = self.onDone;
-    self.onDone = nil;
-    [self dismissViewControllerAnimated:YES completion:^{ if (done) done(v); }];
-}
-
-- (void)cancelTapped:(id)sender {
-    SoulLog(@"picker cancel");
-    void (^done)(NSInteger) = self.onDone;
-    self.onDone = nil;
-    [self dismissViewControllerAnimated:YES completion:^{ if (done) done(NSNotFound); }];
-}
-
-@end
-
-#pragma mark - 悬浮设置窗口（可拖动 / 可滚动多项开关）
-
-/* 悬浮面板的遮罩层：单独一个类，避免给 UIView 加手势 delegate 方法
-   （那会让所有 UIView 都响应 gestureRecognizer:shouldReceiveTouch:，
-    从而拦掉 SWTableViewCell 等控件的滑动手势）。 */
-@interface SoulPanelOverlay : UIView <UIGestureRecognizerDelegate>
-@end
-
-static UIView *gSoulPanel = nil;
-static NSArray<NSString *> *gSoulPanelKeys = nil;
-
-static void SoulHidePanel(void) {
-    if (gSoulPanel) { [gSoulPanel removeFromSuperview]; gSoulPanel = nil; }
-}
-
-static void SoulTogglePanel(void) {
-    SoulLog(@"entry tapped. panel=%@", (gSoulPanel && gSoulPanel.superview) ? @"open" : @"closed");
-    if (gSoulPanel && gSoulPanel.superview) { SoulHidePanel(); return; }
-    gSoulPanel = nil;
-
-    UIWindow *win = SoulHostWindow();
-    if (!win) { SoulLog(@"toggle: no host window"); return; }
-
-    BOOL dark = SoulAppDark();
-    NSArray<NSDictionary *> *sections = SoulFxSections();
-
-    const CGFloat W = 306;
-    const CGFloat headerH = 48;
-    const CGFloat rowH = 46;
-    const CGFloat secH = 34;
-    CGFloat contentH = 8;
-    for (NSDictionary *sec in sections) {
-        contentH += secH + ((NSArray *)sec[@"items"]).count * rowH;
-    }
-    CGFloat maxH = win.bounds.size.height - 130;
-    CGFloat H = MIN(maxH, headerH + contentH);
-    H = MAX(H, 260);
-
-    UIView *panel = [[UIView alloc] initWithFrame:CGRectMake(0, 0, W, H)];
-    panel.backgroundColor = SoulPanelBg();
-    panel.layer.cornerRadius = 18;
-    panel.layer.masksToBounds = NO;
-    panel.layer.borderWidth = 0.5;
-    panel.layer.borderColor = SoulHair().CGColor;
-    panel.layer.shadowColor = [UIColor blackColor].CGColor;
-    panel.layer.shadowOpacity = dark ? 0.5 : 0.18;
-    panel.layer.shadowRadius = 18;
-    panel.layer.shadowOffset = CGSizeMake(0, 8);
-    if (@available(iOS 13.0, *)) {
-        panel.overrideUserInterfaceStyle = dark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
-    }
-
-    UIView *inner = [[UIView alloc] initWithFrame:panel.bounds];
-    inner.backgroundColor = SoulPanelBg();
-    inner.layer.cornerRadius = 18;
-    inner.layer.masksToBounds = YES;
-    inner.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [panel addSubview:inner];
-
-    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(18, 4, 200, headerH - 8)];
-    title.text = @"Soul 助手";
-    title.textColor = SoulText();
-    title.font = [UIFont boldSystemFontOfSize:16];
-    [inner addSubview:title];
-
-    UIView *line = [[UIView alloc] initWithFrame:CGRectMake(0, headerH - 0.5, W, 0.5)];
-    line.backgroundColor = SoulHair();
-    [inner addSubview:line];
-
-    UIScrollView *scroll = [[UIScrollView alloc] initWithFrame:CGRectMake(0, headerH, W, H - headerH)];
-    scroll.alwaysBounceVertical = YES;
-    scroll.showsVerticalScrollIndicator = YES;
-    scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [inner addSubview:scroll];
-
-    NSMutableArray<NSString *> *keys = [NSMutableArray array];
-    CGFloat y = 4;
-    for (NSDictionary *sec in sections) {
-        UILabel *head = [[UILabel alloc] initWithFrame:CGRectMake(16, y + 6, W - 32, secH - 6)];
-        head.text = sec[@"title"];
-        head.textColor = [SoulText() colorWithAlphaComponent:0.5];
-        head.font = [UIFont boldSystemFontOfSize:12.5];
-        [scroll addSubview:head];
-        y += secH;
-
-        NSArray *items = sec[@"items"];
-        for (NSInteger j = 0; j < (NSInteger)items.count; j++) {
-            NSArray *row = items[j];
-
-            UILabel *lab = [[UILabel alloc] initWithFrame:CGRectMake(16, y, W - 16 - 62, rowH)];
-            lab.text = row[0];
-            lab.textColor = SoulText();
-            lab.font = [UIFont systemFontOfSize:14.5];
-            lab.adjustsFontSizeToFitWidth = YES;
-            lab.minimumScaleFactor = 0.8;
-            [scroll addSubview:lab];
-
-            UISwitch *sw = [[UISwitch alloc] initWithFrame:CGRectMake(W - 16 - 51, y + (rowH - 31) / 2.0, 51, 31)];
-            sw.onTintColor = SoulAccent();
-            sw.on = SoulDefOn(row[1], [row[2] boolValue]);
-            sw.tag = (NSInteger)keys.count;
-            [keys addObject:row[1]];
-            [sw addTarget:panel action:@selector(soulSwitchChanged:) forControlEvents:UIControlEventValueChanged];
-            [scroll addSubview:sw];
-
-            if (j < (NSInteger)items.count - 1) {
-                UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(16, y + rowH - 0.5, W - 32, 0.5)];
-                sep.backgroundColor = SoulHair();
-                [scroll addSubview:sep];
-            }
-            y += rowH;
-        }
-    }
-    gSoulPanelKeys = keys;
-    scroll.contentSize = CGSizeMake(W, contentH);
-
-    SoulPanelOverlay *overlay = [[SoulPanelOverlay alloc] initWithFrame:win.bounds];
-    overlay.backgroundColor = dark ? [UIColor colorWithWhite:0 alpha:0.35]
-                                   : [UIColor colorWithWhite:0 alpha:0.15];
-    overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc] initWithTarget:overlay
-                                                                         action:@selector(soulBackdropTapped:)];
-    tap.delegate = overlay;
-    [overlay addGestureRecognizer:tap];
-
-    CGFloat cx = win.bounds.size.width / 2;
-    CGFloat cy = win.bounds.size.height / 2;
-    panel.center = CGPointMake(cx, cy);
-
-    [overlay addSubview:panel];
-    [win addSubview:overlay];
-    [win bringSubviewToFront:overlay];
-    gSoulPanel = overlay;
-    SoulLog(@"panel shown dark=%d center=(%.0f,%.0f) h=%.0f rows=%d", (int)dark, cx, cy, H, (int)keys.count);
-}
-
-@implementation SoulPanelOverlay
-- (void)soulBackdropTapped:(UITapGestureRecognizer *)g {
-    if (g.state == UIGestureRecognizerStateEnded) SoulHidePanel();
-}
-- (BOOL)gestureRecognizer:(UIGestureRecognizer *)g shouldReceiveTouch:(UITouch *)t {
-    return t.view == self;
-}
-@end
-
-@implementation UIView (SoulPanel)
-- (void)soulSwitchChanged:(UISwitch *)sw {
-    if (!gSoulPanelKeys) return;
-    if (sw.tag < 0 || sw.tag >= (NSInteger)gSoulPanelKeys.count) return;
-    SoulSetDef(gSoulPanelKeys[sw.tag], sw.on);
-}
-@end
-
-#pragma mark - 右上角入口图标（与导航栏标题垂直对齐）
-
-static const void *kSoulEntryInstalledKey = &kSoulEntryInstalledKey;
-
-static UILabel *SoulFindWidestLabel(UIView *root, UILabel *best) {
-    if ([root isKindOfClass:[UILabel class]]) {
-        UILabel *l = (UILabel *)root;
-        if (l.text.length && !l.hidden && l.alpha > 0.05 && CGRectGetWidth(l.bounds) > 30) {
-            if (!best || CGRectGetWidth(l.bounds) > CGRectGetWidth(best.bounds)) best = l;
-        }
-    }
-    for (UIView *s in root.subviews) best = SoulFindWidestLabel(s, best);
-    return best;
-}
-
-static void SoulInstallEntry(UIViewController *vc) {
-    if (!vc) return;
-    if (objc_getAssociatedObject(vc, kSoulEntryInstalledKey)) return;
-    objc_setAssociatedObject(vc, kSoulEntryInstalledKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
-    UIImage *icon = [UIImage systemImageNamed:@"die.face.5.fill"];
-    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-    btn.translatesAutoresizingMaskIntoConstraints = NO;
-    if (icon) {
-        [btn setImage:icon forState:UIControlStateNormal];
-    } else {
-        [btn setTitle:@"🎲" forState:UIControlStateNormal];
-        btn.titleLabel.font = [UIFont systemFontOfSize:20];
-    }
-    btn.tintColor = SoulText();
-    btn.backgroundColor = [UIColor colorWithWhite:0.5 alpha:0.16];
-    btn.layer.cornerRadius = 17;
-    [btn addTarget:vc action:@selector(soulEntryTapped:) forControlEvents:UIControlEventTouchUpInside];
-
-    UIView *nav = nil;
-    SEL navSel = NSSelectorFromString(@"navView");
-    if ([vc respondsToSelector:navSel]) {
-        id v = ((id (*)(id, SEL))objc_msgSend)(vc, navSel);
-        if ([v isKindOfClass:[UIView class]]) nav = v;
-    }
-
-    UIView *host = nav ?: vc.view;
-    [host addSubview:btn];
-
-    UILabel *titleLabel = nav ? SoulFindWidestLabel(nav, nil) : nil;
-
-    NSMutableArray *cs = [NSMutableArray array];
-    [cs addObject:[btn.widthAnchor constraintEqualToConstant:34]];
-    [cs addObject:[btn.heightAnchor constraintEqualToConstant:34]];
-    [cs addObject:[btn.trailingAnchor constraintEqualToAnchor:host.trailingAnchor constant:-12]];
-    if (titleLabel) {
-        [cs addObject:[btn.centerYAnchor constraintEqualToAnchor:titleLabel.centerYAnchor]];
-    } else {
-        [cs addObject:[btn.centerYAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.topAnchor constant:22]];
-    }
-    [NSLayoutConstraint activateConstraints:cs];
-}
-
-@implementation UIViewController (SoulEntry)
-- (void)soulEntryTapped:(id)sender { SoulTogglePanel(); }
-@end
 
 #pragma mark - 骰子/猜拳 hook
 
@@ -934,11 +252,11 @@ static void (*gOrigBgmB)(id, SEL, id, BOOL, BOOL, BOOL);
 static void (*gOrigBgmOpen)(id, SEL);
 
 static void SoulHookBgmA(id s, SEL c, id url, BOOL loop, BOOL skip) {
-    if (SoulDef(kFxMuteMatchBgm)) { SoulLog(@"match bgm blocked A url=%@", url); return; }
+    if (SoulDef(kFxMuteMatchBgm)) { SoulLog(@"match bgm blocked A"); return; }
     if (gOrigBgmA) gOrigBgmA(s, c, url, loop, skip);
 }
 static void SoulHookBgmB(id s, SEL c, id url, BOOL busy, BOOL loop, BOOL skip) {
-    if (SoulDef(kFxMuteMatchBgm)) { SoulLog(@"match bgm blocked B url=%@", url); return; }
+    if (SoulDef(kFxMuteMatchBgm)) { SoulLog(@"match bgm blocked B"); return; }
     if (gOrigBgmB) gOrigBgmB(s, c, url, busy, loop, skip);
 }
 static void SoulHookBgmOpen(id s, SEL c) {
@@ -960,25 +278,6 @@ static void SoulInstallBgmHooks(void) {
 
 #pragma mark - 出站请求日志（用于定位 输入状态 / 主页访问 / 权益限制 等接口）
 
-static BOOL SoulNetInterested(void) {
-    return SoulDef(kFxDebugLog) || SoulDef(kFxBlockInput) || SoulDef(kFxGiftFree) ||
-           SoulDef(kFxEtiquetteFree) || SoulDef(kFxSaveNoWM);
-}
-
-static void SoulLogRequest(NSURLRequest *req, NSString *via) {
-    if (!req || !SoulNetInterested()) return;
-    NSString *u = req.URL.absoluteString ?: @"";
-    NSString *m = req.HTTPMethod ?: @"GET";
-    NSString *body = @"";
-    NSData *bd = req.HTTPBody;
-    if (bd.length) {
-        NSString *s = [[NSString alloc] initWithData:bd encoding:NSUTF8StringEncoding];
-        if (s.length) body = (s.length > 800) ? [s substringToIndex:800] : s;
-        else body = [NSString stringWithFormat:@"<%lu bytes>", (unsigned long)bd.length];
-    }
-    SoulLog(@"NET %@ %@ %@ body=%@", via, m, u, body);
-}
-
 static BOOL SoulShouldBlockRequest(NSURLRequest *req) {
     if (!SoulDef(kFxSnapUnlock)) return NO;
     NSString *u = req.URL.absoluteString ?: @"";
@@ -987,41 +286,11 @@ static BOOL SoulShouldBlockRequest(NSURLRequest *req) {
 }
 
 static id (*gOrigDataTaskHandler)(id, SEL, NSURLRequest *, id);
-typedef void (^SoulDataTaskCompletion)(NSData *data, NSURLResponse *response, NSError *error);
-
 static id SoulHookDataTaskHandler(id self, SEL _cmd, NSURLRequest *req, id handler) {
-    SoulLogRequest(req, @"dataTaskWithRequest:completionHandler:");
-    id wrapped = handler;
-    if (handler) {
-        SoulDataTaskCompletion cb = (SoulDataTaskCompletion)handler;
-        NSString *ru = req.URL.absoluteString ?: @"";
-        BOOL wantResp = SoulNetInterested() &&
-            ([ru containsString:@"limit"] || [ru containsString:@"gift"] ||
-             [ru containsString:@"snapchat"] || [ru containsString:@"friendly"] ||
-             [ru containsString:@"session/status"] || [ru containsString:@"socialGrace"] ||
-             [ru containsString:@"increase/sign"]);
-        if (wantResp) {
-            wrapped = ^(NSData *d, NSURLResponse *resp, NSError *err) {
-                if (d.length) {
-                    NSString *s = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding];
-                    if (s) {
-                        if (s.length > 4000) s = [s substringToIndex:4000];
-                        SoulLog(@"RESP %@ -> %@", ru, s);
-                    } else {
-                        SoulLog(@"RESP %@ -> <%lu bytes>", ru, (unsigned long)d.length);
-                    }
-                }
-                cb(d, resp, err);
-            };
-        } else {
-            wrapped = ^(NSData *d, NSURLResponse *resp, NSError *err) {
-                cb(d, resp, err);
-            };
-        }
-    }
-    id task = gOrigDataTaskHandler(self, _cmd, req, wrapped);
+    SoulLog(@"NET dataTaskWithRequest:completionHandler:");
+    id task = gOrigDataTaskHandler(self, _cmd, req, handler);
     if (SoulShouldBlockRequest(req)) {
-        SoulLog(@"snap read blocked (multi-view) url=%@", req.URL.absoluteString);
+        SoulLog(@"snap read blocked (multi-view)");
         [task cancel];
     }
     return task;
@@ -1029,10 +298,10 @@ static id SoulHookDataTaskHandler(id self, SEL _cmd, NSURLRequest *req, id handl
 
 static id (*gOrigDataTask)(id, SEL, NSURLRequest *);
 static id SoulHookDataTask(id self, SEL _cmd, NSURLRequest *req) {
-    SoulLogRequest(req, @"dataTaskWithRequest:");
+    SoulLog(@"NET dataTaskWithRequest:");
     id task = gOrigDataTask(self, _cmd, req);
     if (SoulShouldBlockRequest(req)) {
-        SoulLog(@"snap read blocked (multi-view) url=%@", req.URL.absoluteString);
+        SoulLog(@"snap read blocked (multi-view)");
         [task cancel];
     }
     return task;
@@ -1189,7 +458,7 @@ static void SoulSnapViewDidLoad(id self, SEL _cmd) {
 }
 static id SoulSnapInitSnapInfo(id self, SEL _cmd, id info) {
     id r = gOrigSnapInitSnapInfo ? gOrigSnapInitSnapInfo(self, _cmd, info) : self;
-    SoulLog(@"SNAP initWithSnapInfo info=%@", info);
+    SoulLog(@"SNAP initWithSnapInfo");
     return r;
 }
 static void SoulSnapViewWillDisappear(id self, SEL _cmd, BOOL animated) {
@@ -1230,7 +499,7 @@ static BOOL (*gOrigSnapShouldBurn)(id, SEL, long);
 
 static void SoulHookSnapScheduleBurn(id s, SEL c, id msgId, double delay, id block) {
     if (SoulDef(kFxSnapUnlock)) {
-        SoulLog(@"snap burn canceled (multiview) msgId=%@ delay=%.1f", msgId, delay);
+        SoulLog(@"snap burn canceled (multiview)");
         return;
     }
     if (gOrigSnapScheduleBurn) gOrigSnapScheduleBurn(s, c, msgId, delay, block);
@@ -1243,7 +512,7 @@ static BOOL SoulHookSnapShouldBurn(id s, SEL c, long scene) {
 static void (*gOrigSnapRecallSched)(id, SEL, id, double, id, id);
 static void SoulHookSnapRecallSched(id s, SEL c, id msgId, double delay, id reason, id completion) {
     if (SoulDef(kFxSnapUnlock)) {
-        SoulLog(@"snap recall schedule canceled (multiview) msgId=%@ delay=%.1f", msgId, delay);
+        SoulLog(@"snap recall schedule canceled (multiview)");
         return;
     }
     if (gOrigSnapRecallSched) gOrigSnapRecallSched(s, c, msgId, delay, reason, completion);
@@ -1251,7 +520,7 @@ static void SoulHookSnapRecallSched(id s, SEL c, id msgId, double delay, id reas
 static void (*gOrigSnapRecallSend)(id, SEL, id, id);
 static void SoulHookSnapRecallSend(id s, SEL c, id msgId, id uid) {
     if (SoulDef(kFxSnapUnlock)) {
-        SoulLog(@"snap recall IM blocked (multiview) msgId=%@ to=%@", msgId, uid);
+        SoulLog(@"snap recall IM blocked (multiview)");
         return;
     }
     if (gOrigSnapRecallSend) gOrigSnapRecallSend(s, c, msgId, uid);
@@ -1308,7 +577,7 @@ static void (*gOrigWebDidAppear)(id, SEL, BOOL);
 static void SoulHookWebDidAppear(id self, SEL _cmd, BOOL animated) {
     gOrigWebDidAppear(self, _cmd, animated);
     NSString *url = SoulWebURL(self);
-    SoulLog(@"web appear %@ url=%@", NSStringFromClass([self class]), url);
+    SoulLog(@"web appear");
     if (url.length) {
         NSString *l = url.lowercaseString;
         if ([l containsString:@"/setting"] || [l containsString:@"setting/#"]) {
@@ -1485,7 +754,7 @@ static void SoulRecallMarkBlocked(id obj) {
     [gRecallBlockedIds addObject:mid];
     SoulRecallPersist();
     [gRecallBlockedLock unlock];
-    SoulLog(@"anti-recall: mark blocked id=%@ cls=%@", mid, NSStringFromClass([obj class]));
+    SoulLog(@"anti-recall: mark blocked");
 }
 
 static BOOL SoulRecallIsBlocked(id obj) {
@@ -1602,7 +871,7 @@ static void SoulHookDisplayWillCell(id self, SEL _cmd, id dc, id cell, id layout
     if (gOrigDisplayWillCell) gOrigDisplayWillCell(self, _cmd, dc, cell, layout);
     SoulInstallRecallCellLayoutHook();
     BOOL b = SoulDef(kFxAntiRecall) && SoulRecallIsBlocked(layout);
-    if (b) SoulLog(@"anti-recall: badge shown cell=%@ id=%@", NSStringFromClass([cell class]), SoulRecallMsgId(layout));
+    if (b) SoulLog(@"anti-recall: badge shown");
     SoulApplyRecallBadge(cell, layout, b);
     if (b) {
         __weak UIView *wc = cell; __weak id wl = layout;
@@ -1691,7 +960,7 @@ static void SoulHookPCUpdateInChatRecall(id self, SEL _cmd, id model, id recalMs
     if (SoulDef(kFxAntiRecall)) {
         NSString *mid = nil;
         @try { mid = [recalMsg valueForKey:@"msgId"]; } @catch (__unused NSException *e) {}
-        SoulLog(@"anti-recall: private-chat recall blocked msgId=%@", mid ?: @"?");
+        SoulLog(@"anti-recall: private-chat recall blocked");
         SoulRecallMarkBlocked(model);
         SoulRecallMarkBlocked(recalMsg);
         SoulRecallKickRefresh(self, model);
@@ -1735,7 +1004,7 @@ static void SoulInstallAntiRecallHooks(void) {
             SoulLog(@"anti-recall: SOPrivateChatIMManager NOT FOUND");
         }
     }
-    if (!gAntiRecallGC) {
+    if (!gAntiRecallGC && !SoulSkipGroup(@"grouprecall")) {
         Class gc = objc_getClass("SOGCMessageManager");
         if (gc) {
             SoulInstallMethodHook(gc, NSSelectorFromString(@"handleRecallMessageWith:"),
@@ -1749,7 +1018,7 @@ static void SoulInstallAntiRecallHooks(void) {
 
 static void SoulInstallAntiRecallHooksRetry(int n) {
     SoulInstallAntiRecallHooks();
-    if ((gOrigDMUpdateRecall && gOrigDBUpdateRecall && gAntiRecallPC && gAntiRecallGC && gAntiRecallBadge) || n <= 0) return;
+    if ((gOrigDMUpdateRecall && gOrigDBUpdateRecall && gAntiRecallPC && (gAntiRecallGC || SoulSkipGroup(@"grouprecall")) && gAntiRecallBadge) || n <= 0) return;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{ SoulInstallAntiRecallHooksRetry(n - 1); });
 }
@@ -1760,7 +1029,7 @@ static void (*gOrigSendStartInput)(id, SEL, id);
 static void (*gOrigSendEndInput)(id, SEL, id);
 
 static void SoulHookSendStartInput(id self, SEL _cmd, id to) {
-    if (SoulDef(kFxBlockInput)) { SoulLog(@"block-input: sendStartInput suppressed to=%@", to); return; }
+    if (SoulDef(kFxBlockInput)) { SoulLog(@"block-input: sendStartInput suppressed"); return; }
     if (gOrigSendStartInput) gOrigSendStartInput(self, _cmd, to);
 }
 static void SoulHookSendEndInput(id self, SEL _cmd, id to) {
@@ -2143,25 +1412,6 @@ static BOOL SoulInstallSplashHooks(void) {
     return NO;
 }
 
-// —— D. 群聊防撤回 ——
-static void (*gOrigGCHandleRecall)(id, SEL, id);
-static void SoulHookGCHandleRecall(id self, SEL _cmd, id msg) {
-    if (SoulDef(kFxAntiRecall)) { SoulLog(@"group-recall: blocked"); return; }
-    if (gOrigGCHandleRecall) gOrigGCHandleRecall(self, _cmd, msg);
-}
-static BOOL gGroupRecallDone = NO;
-static BOOL SoulInstallGroupRecallHooks(void) {
-    if (gGroupRecallDone) return YES;
-    Class mgr = objc_getClass("SOGCMessageManager");
-    if (mgr) {
-        SoulInstallMethodHook(mgr, NSSelectorFromString(@"handleRecallMessageWith:"), (IMP)SoulHookGCHandleRecall, (IMP *)&gOrigGCHandleRecall);
-        gGroupRecallDone = YES;
-        SoulLog(@"group-recall: hooked");
-        return YES;
-    }
-    return NO;
-}
-
 // —— F. 禁止上报「已读」回执 ——
 static BOOL (*gOrigCanSendIMRead)(id, SEL, id);
 static BOOL SoulHookCanSendIMRead(id self, SEL _cmd, id arg) {
@@ -2287,7 +1537,7 @@ static BOOL SoulInstallVoiceHooks(void) {
 static void SoulRunBoolBlock(id block, BOOL value) {
     if (!block) return;
     @try { ((void (^)(BOOL))block)(value); }
-    @catch (NSException *e) { SoulLog(@"teen: completion threw %@", e.reason); }
+    @catch (NSException *e) { SoulLog(@"teen: completion threw %@", e.name); }
 }
 
 static void (*gOrigTeenYoungAlert)(id, SEL);
@@ -2399,7 +1649,7 @@ static void SoulHookCommentAdRequest(id self, SEL _cmd, id done) {
         SoulLog(@"ads: comment request skipped");
         if (done) {
             @try { ((void (^)(BOOL, id))done)(NO, nil); }
-            @catch (NSException *e) { SoulLog(@"ads: comment completion threw %@", e.reason); }
+            @catch (NSException *e) { SoulLog(@"ads: comment completion threw %@", e.name); }
         }
         return;
     }
@@ -2418,10 +1668,10 @@ static void SoulHookBannerDidMove(id self, SEL _cmd) {
     if (SoulDef(kFxNoAds)) ((UIView *)self).hidden = YES;
 }
 
-static void (*gOrigSuspendShowAd)(id, SEL);
-static void SoulHookSuspendShowAd(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: suspend ad view suppressed"); return; }
-    if (gOrigSuspendShowAd) gOrigSuspendShowAd(self, _cmd);
+static BOOL (*gOrigSuspendShowAd)(id, SEL);
+static BOOL SoulHookSuspendShowAd(id self, SEL _cmd) {
+    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: suspend ad view suppressed"); return NO; }
+    return gOrigSuspendShowAd ? gOrigSuspendShowAd(self, _cmd) : NO;
 }
 
 static void (*gOrigSuspendShowView)(id, SEL);
@@ -2503,6 +1753,14 @@ static id SoulValueForKey(id obj, NSString *key) {
     @catch (__unused NSException *e) { return nil; }
 }
 
+static BOOL SoulVoiceHasText(id model) {
+    id voice = SoulValueForKey(model, @"voiceIMModel");
+    id word = SoulValueForKey(voice, @"word");
+    if ([word isKindOfClass:NSString.class] && [word length]) return YES;
+    id text = SoulValueForKey(model, @"audioText");
+    return [text isKindOfClass:NSString.class] && [text length] > 0;
+}
+
 static void SoulVoiceAutoRemove(NSString *mid) {
     if (!mid.length) return;
     @synchronized (gVoiceAutoPending) { [gVoiceAutoPending removeObject:mid]; }
@@ -2516,16 +1774,17 @@ static void SoulVoiceAutoRetry(id cell, id layout, NSString *mid, NSInteger atte
                    dispatch_get_main_queue(), ^{
         UIView *c = weakCell;
         id l = weakLayout;
-        if (!c || !SoulDef(kFxAutoVoiceText)) { SoulVoiceAutoRemove(mid); return; }
+        if (!c || !l || !SoulDef(kFxAutoVoiceText)) { SoulVoiceAutoRemove(mid); return; }
         if (!c.window) {
             if (attempt < 8) SoulVoiceAutoRetry(c, l, mid, attempt + 1);
             else SoulVoiceAutoRemove(mid);
             return;
         }
-        id msg = SoulValueForKey(l, @"message");
-        if (!msg) msg = l;
-        NSString *text = SoulValueForKey(msg, @"audioText");
-        if ([text isKindOfClass:[NSString class]] && text.length) {
+        // 异步等待期间 cell 可能已经被复用。仅处理当前仍绑定的消息。
+        id current = SoulValueForKey(c, @"model");
+        NSString *currentID = [SoulValueForKey(current, @"msgId") description];
+        if (current != l || ![currentID isEqualToString:mid] || SoulVoiceHasText(current) ||
+            !SoulValueForKey(c, @"convertAudioBtnBlock")) {
             SoulVoiceAutoRemove(mid);
             return;
         }
@@ -2537,18 +1796,15 @@ static void SoulVoiceAutoRetry(id cell, id layout, NSString *mid, NSInteger atte
         }
         @try {
             ((void (*)(id, SEL, id))objc_msgSend)(c, action, nil);
-            SoulLog(@"voice-text: requested msg=%@", mid);
+            SoulLog(@"voice-text: requested");
         } @catch (NSException *e) {
-            SoulLog(@"voice-text: action threw %@", e.reason);
+            SoulLog(@"voice-text: action threw %@", e.name);
             SoulVoiceAutoRemove(mid);
             return;
         }
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5.0 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
-            id msg2 = SoulValueForKey(weakLayout, @"message");
-            if (!msg2) msg2 = weakLayout;
-            NSString *text2 = SoulValueForKey(msg2, @"audioText");
-            if (![text2 isKindOfClass:[NSString class]] || !text2.length) SoulVoiceAutoRemove(mid);
+            SoulVoiceAutoRemove(mid);
         });
     });
 }
@@ -2557,17 +1813,13 @@ static void SoulMaybeAutoVoiceText(id cell, id layout) {
     if (!SoulDef(kFxAutoVoiceText)) return;
     Class audioCell = objc_getClass("SOChatAudioMessageTableViewCell");
     if (!audioCell || ![cell isKindOfClass:audioCell]) return;
-    id msg = SoulValueForKey(layout, @"message");
-    if (!msg) msg = layout;
-    if (!msg) return;
-    NSString *text = SoulValueForKey(msg, @"audioText");
-    if ([text isKindOfClass:[NSString class]] && text.length) return;
-    NSString *mid = [SoulValueForKey(msg, @"msgId") description];
+    if (!layout || SoulVoiceHasText(layout)) return;
+    NSString *mid = [SoulValueForKey(layout, @"msgId") description];
     if (!mid.length) return;
     dispatch_once(&gVoiceAutoOnce, ^{ gVoiceAutoPending = [NSMutableSet set]; });
     @synchronized (gVoiceAutoPending) {
         if ([gVoiceAutoPending containsObject:mid]) return;
-        if (gVoiceAutoPending.count > 300) [gVoiceAutoPending removeAllObjects];
+        if (gVoiceAutoPending.count >= 300) return;
         [gVoiceAutoPending addObject:mid];
     }
     SoulVoiceAutoRetry(cell, layout, mid, 0);
@@ -2586,6 +1838,7 @@ static BOOL SoulInstallAutoVoiceHooks(void) {
     if (cell) {
         SoulInstallMethodHook(cell, NSSelectorFromString(@"updateSubclassingUIWithChatMessageModel:"),
                               (IMP)SoulHookAudioUpdateUI, (IMP *)&gOrigAudioUpdateUI);
+        if (!gOrigAudioUpdateUI) return NO;
         gAutoVoiceDone = YES;
         SoulLog(@"voice-text: audio-cell hook installed");
         return YES;
@@ -2593,19 +1846,6 @@ static BOOL SoulInstallAutoVoiceHooks(void) {
     return NO;
 }
 
-// —— H. 回前台清除已送达通知（系统级，无类依赖）——
-static void SoulInstallClearNotif(void) {
-    static BOOL done = NO;
-    if (done) return;
-    done = YES;
-    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
-                                                      object:nil queue:[NSOperationQueue mainQueue]
-                                                  usingBlock:^(NSNotification *note) {
-        if (!SoulDef(kFxClearNotif)) return;
-        [[UNUserNotificationCenter currentNotificationCenter] removeAllDeliveredNotifications];
-        SoulLog(@"clear-notif: delivered notifications cleared");
-    }];
-}
 __attribute__((constructor))
 static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"dice")) {
@@ -2636,7 +1876,6 @@ static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"ownrecall")) SoulInstallOwnRecallHooksRetry(24);
     if (!SoulSkipGroup(@"picker")) SoulRetryInstall(^BOOL{ return SoulInstallPickerHooks(); }, 12);
     if (!SoulSkipGroup(@"splash")) SoulRetryInstall(^BOOL{ return SoulInstallSplashHooks(); }, 12);
-    if (!SoulSkipGroup(@"grouprecall")) SoulRetryInstall(^BOOL{ return SoulInstallGroupRecallHooks(); }, 12);
     if (!SoulSkipGroup(@"blockread")) SoulRetryInstall(^BOOL{ return SoulInstallBlockReadHooks(); }, 12);
     if (!SoulSkipGroup(@"autoread")) SoulRetryInstall(^BOOL{ return SoulInstallAutoReadHooks(); }, 12);
     if (!SoulSkipGroup(@"closefriend")) SoulRetryInstall(^BOOL{ return SoulInstallCloseFriendHooks(); }, 12);
