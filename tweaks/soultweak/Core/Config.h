@@ -23,7 +23,6 @@ extern NSString * const kFxNoTeenPopup;
 extern NSString * const kFxNoAds;
 extern NSString * const kFxAutoVoiceText;
 extern NSString * const kFxBlockRead;
-extern NSString * const kFxAutoRead;
 extern NSString * const kFxNoCloseFriend;
 extern NSString * const kFxClearNotif;
 extern NSString * const kFxVoiceUnlock;

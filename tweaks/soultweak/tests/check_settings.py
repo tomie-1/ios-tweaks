@@ -61,7 +61,8 @@ assert "@synchronized (SoulLogMonitor())" in read("Core/Config.m")
 logger = read("Core/Logger.m")
 assert logger.index("@synchronized (SoulLogMonitor())") < logger.index("!SoulDef(kFxDebugLog)") < logger.index("NSLog(")
 keys = dict(re.findall(r'const (\w+)\s*=\s*@"soulfx_([^"]+)"', read("Core/Config.m")))
-assert len(rows) == len({keys[key] for _, key in rows}) == 22
+assert len(rows) == len({keys[key] for _, key in rows}) == 21
+assert "kFxAutoRead" not in menu and "kFxAutoRead" not in main and "SoulInstallAutoReadHooks" not in main
 assert "SoulDef(item.key)" in menu
 assert "SoulRemoveTime(cell);" in main and "originalTimeReuse(cell, cmd);" in main
 time_code = read("Features/MessageTime.m")
@@ -98,4 +99,4 @@ for file in ROOT.rglob("*.m"):
         assert not re.search(r'\b(NSLog|os_log|SoulWriteLog)\s*\(|@"soulfx\.log"', source), file
     for call in re.findall(r"SoulLog\((.*?)\);", source, re.S):
         assert not re.search(r"absoluteString|HTTPBody|msgId|\bmid\b|url=|body=|RESP ", call), call
-print("OK: 22 settings, documented defaults, single opt-in logger")
+print("OK: 21 settings, documented defaults, single opt-in logger")

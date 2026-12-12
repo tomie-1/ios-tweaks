@@ -14,15 +14,14 @@
 |消息防撤回|anti_recall|关|recall / Features/RecallBadge.m|群聊已合并为单次注册，grouprecall 仍可单独跳过群聊；私聊标签已适配卡片底栏与各类消息锚点|
 |超时撤回自己的消息|own_recall|关|ownrecall|未配置时关闭。仅允许首个签名相符的消息类，其他类型走原菜单|
 |隐藏挚友邀请|no_close_friend|关|closefriend|检查关闭后原提示正常|
-|放宽送礼限制|gift_free|关|limit / 启动同步|存在固定地址代码修改风险，建议停用|
+|放宽送礼限制|gift_free|关|limit / 启动同步|真机初步反馈有效；涉及固定地址代码修改，升级宿主版本时需复核偏移|
 |放宽礼仪分限制|etiquette_free|关|limit|与送礼共用注册组，需检查关闭时原行为|
 
 ## 状态
 
 |功能|键名|默认|注册组或文件|注意事项|
 |---|---|---|---|---|
-|自动标记已读|auto_read|关|autoread|管理器获取方式待核实，未确认能生效|
-|禁止已读回执|block_read|关|blockread|与自动已读组合测试|
+|禁止已读回执|block_read|关|blockread|真机已验证有效|
 |隐藏输入与访问状态|block_input|关|dice / blockview|输入与主页分两路注册，输入依赖骰子分组|
 |回前台清理通知|clear_notif|关|Features/Notifications.m|已拆分，检查每次回前台是否只处理一次|
 
@@ -56,7 +55,7 @@
 REA 识别了 arm64 主程序。类分析后端不可用，以下结果来自对同一文件中 Objective-C 方法表和 ARM64 调用桩的静态解析。偏移相对于主程序镜像基址，仅列出直接引用，无法证明运行时分支。
 
 - 设置网页的 getUrl（0x6a9bea4）会访问列表项 url。navView（0x6a9a228）含右侧按钮回调，需真机检查与原有按钮是否重叠。入口仍依赖网页 URL。
-- 私聊已读方法（0x5e0b2c0）同时引用 sendSingleReadIMMessage:to: 和 clearUnreadCountWithId:。两个设置放在同一页，保留各自偏好。接收方法（0x2d8ec64）引用 syncDBQueue，数据库写入顺序和管理器实例获取仍需核实。
+- 私聊已读方法（0x5e0b2c0）同时引用 sendSingleReadIMMessage:to: 和 clearUnreadCountWithId:。已移除未生效的自动标记已读，仅保留真机确认有效的禁止已读回执。
 - 私聊语音刷新（0x5b8675c）读取 voiceIMModel.word，按钮方法（0x5b889ec）使用 convertAudioBtnBlock。基类 model（0x5e51070）读取 msgLayout。新逻辑无法确认当前模型、消息 ID 或回调时会跳过本次操作。
 - 检查搜索与分组页显示相同的开关状态，清空搜索恢复当前分类。星环直接打开聊天，顶部切换五组，不需要先选择菜单。检查标题不重复、横屏按钮避开安全区，设置页星环可拖动且不会跟随到其他页面。首页、二级页和搜索键盘弹出时，点窗外关闭整个助手，点窗内空白不关闭。检查横竖屏、浅色及深色下标题的对比度。骰子和猜拳点击背景不应退出，取消后可重新打开，快速连点发送应只触发一次。
 
