@@ -134,18 +134,67 @@ NSObject *SoulLogMonitor(void) {
     return monitor;
 }
 
-static void SoulStoreSwitch(NSString *key, BOOL on) {
+static void SoulStoreNumber(NSString *key, NSNumber *value) {
     SoulCfgLoad();
     [gSoulCfgLock lock];
-    gSoulCfg[key] = @(on);
+    gSoulCfg[key] = value;
     SoulCfgSave();
     [gSoulCfgLock unlock];
 }
 
 void SoulSaveSwitch(NSString *key, BOOL on) {
     if ([key isEqualToString:kFxDebugLog]) {
-        @synchronized (SoulLogMonitor()) { SoulStoreSwitch(key, on); }
+        @synchronized (SoulLogMonitor()) { SoulStoreNumber(key, @(on)); }
     } else {
-        SoulStoreSwitch(key, on);
+        SoulStoreNumber(key, @(on));
     }
+}
+
+NSString * const kFxMessageTime = @"soulfx_message_time";
+static NSString * const kTimeStyleKey = @"soulfx_time_style";
+static NSString * const kTimeScopeKey = @"soulfx_time_scope";
+static NSString * const kTimeHideNativeKey = @"soulfx_time_hide_native";
+
+static const NSInteger kTimeStyleCount = 5;
+
+NSInteger SoulTimeStyle(void) {
+    SoulCfgLoad();
+    [gSoulCfgLock lock];
+    id value = gSoulCfg[kTimeStyleKey];
+    NSInteger style = [value isKindOfClass:NSNumber.class] ? [value integerValue] : 0;
+    [gSoulCfgLock unlock];
+    if (style < 0 || style >= kTimeStyleCount) style = 0;
+    return style;
+}
+
+void SoulSetTimeStyle(NSInteger style) {
+    if (style < 0 || style >= kTimeStyleCount) style = 0;
+    SoulStoreNumber(kTimeStyleKey, @(style));
+}
+
+SoulTimeScopeMode SoulTimeScope(void) {
+    SoulCfgLoad();
+    [gSoulCfgLock lock];
+    id value = gSoulCfg[kTimeScopeKey];
+    NSInteger scope = [value isKindOfClass:NSNumber.class] ? [value integerValue] : SoulTimeScopeCompact;
+    [gSoulCfgLock unlock];
+    if (scope < SoulTimeScopeBarOnly || scope > SoulTimeScopeFull) scope = SoulTimeScopeCompact;
+    return (SoulTimeScopeMode)scope;
+}
+
+void SoulSetTimeScope(SoulTimeScopeMode scope) {
+    if (scope < SoulTimeScopeBarOnly || scope > SoulTimeScopeFull) scope = SoulTimeScopeCompact;
+    SoulStoreNumber(kTimeScopeKey, @(scope));
+}
+
+BOOL SoulHideNativeTimeBar(void) {
+    SoulCfgLoad();
+    [gSoulCfgLock lock];
+    BOOL v = [gSoulCfg[kTimeHideNativeKey] boolValue];
+    [gSoulCfgLock unlock];
+    return v;
+}
+
+void SoulSetHideNativeTimeBar(BOOL hide) {
+    SoulStoreNumber(kTimeHideNativeKey, @(hide));
 }

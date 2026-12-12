@@ -15,13 +15,19 @@
 #import "Core/Logger.h"
 #import "UI/Settings.h"
 #import "Features/Notifications.h"
+#import "Features/MessageTime.h"
+#import "Features/RecallBadge.h"
+#import "UI/Tools.h"
 
 static void SoulSyncLoveBellPatch(void);
+static void SoulRefreshRecallBadges(void);
 void SoulSetDef(NSString *key, BOOL on) {
     SoulSaveSwitch(key, on);
     SoulLog(@"toggle %@ -> %d", key, (int)on);
     if ([key isEqualToString:kFxGiftFree]) {
         dispatch_async(dispatch_get_main_queue(), ^{ SoulSyncLoveBellPatch(); });
+    } else if ([key isEqualToString:kFxAntiRecall]) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SoulRefreshRecallBadges(); });
     }
 }
 static BOOL SoulDiceOn(void) { return SoulDef(kDiceEnabledKey); }
@@ -32,6 +38,7 @@ static void SoulInstallMethodHook(Class cls, SEL sel, IMP newImp, IMP *orig) {
     if (!cls) return;
     Method m = class_getInstanceMethod(cls, sel);
     if (!m) return;
+    if (method_getImplementation(m) == newImp) return;
     if (orig) *orig = method_getImplementation(m);
     /* 若该类本身没实现（方法是从父类继承来的），必须用 class_addMethod 挂到本类；
        直接 method_setImplementation 会改到父类的实现，波及整个 App。 */
@@ -574,16 +581,47 @@ static NSString *SoulWebURL(id vc) {
 
 static void (*gOrigWebDidAppear)(id, SEL, BOOL);
 
+static void (*gOrigTabBarDidAppear)(id, SEL, BOOL);
+
+static void SoulHookTabBarDidAppear(id self, SEL _cmd, BOOL animated) {
+    if (gOrigTabBarDidAppear) gOrigTabBarDidAppear(self, _cmd, animated);
+    if ([self isKindOfClass:UITabBarController.class]) {
+        SoulInstallTabLongPress((UITabBarController *)self);
+    }
+}
+
+static BOOL SoulInstallTabBarEntryHooks(void) {
+    UIViewController *root = SoulKeyWindow().rootViewController;
+    if ([root isKindOfClass:UITabBarController.class]) {
+        SoulInstallTabLongPress((UITabBarController *)root);
+    } else if ([root isKindOfClass:UINavigationController.class]) {
+        for (UIViewController *vc in ((UINavigationController *)root).viewControllers) {
+            if ([vc isKindOfClass:UITabBarController.class]) {
+                SoulInstallTabLongPress((UITabBarController *)vc);
+            }
+        }
+    }
+    if (gOrigTabBarDidAppear) return YES;
+    Class cls = objc_getClass("NewTabBarController");
+    if (!cls) return NO;
+    SEL sel = @selector(viewDidAppear:);
+    Method method = class_getInstanceMethod(cls, sel);
+    if (!method || method_getNumberOfArguments(method) != 3 || method_getTypeEncoding(method)[0] != 'v') return NO;
+    SoulInstallMethodHook(cls, sel, (IMP)SoulHookTabBarDidAppear, (IMP *)&gOrigTabBarDidAppear);
+    return gOrigTabBarDidAppear != NULL;
+}
+
 static void SoulHookWebDidAppear(id self, SEL _cmd, BOOL animated) {
     gOrigWebDidAppear(self, _cmd, animated);
     NSString *url = SoulWebURL(self);
     SoulLog(@"web appear");
-    if (url.length) {
-        NSString *l = url.lowercaseString;
-        if ([l containsString:@"/setting"] || [l containsString:@"setting/#"]) {
-            SoulInstallEntry((UIViewController *)self);
-        }
+    NSString *path = url.lowercaseString;
+    if (path.length && ([path containsString:@"/setting"] || [path containsString:@"setting/#"])) {
+        SoulInstallEntry((UIViewController *)self);
+    } else {
+        SoulRemoveEntry((UIViewController *)self);
     }
+
 }
 
 #pragma mark - 安装
@@ -757,19 +795,27 @@ static void SoulRecallMarkBlocked(id obj) {
     SoulLog(@"anti-recall: mark blocked");
 }
 
-static BOOL SoulRecallIsBlocked(id obj) {
-    SoulRecallStore();
-    NSString *mid = SoulRecallMsgId(obj);
+static BOOL SoulRecallIsBlockedId(NSString *mid) {
     if (!mid.length) return NO;
+    SoulRecallStore();
     [gRecallBlockedLock lock];
     BOOL r = [gRecallBlockedIds containsObject:mid];
     [gRecallBlockedLock unlock];
     return r;
 }
 
-static const NSInteger kSoulRecallBadgeTag = 0x534C5242; /* 'SLRB' */
+static BOOL SoulRecallIsBlocked(id obj) {
+    return SoulRecallIsBlockedId(SoulRecallMsgId(obj));
+}
 
-/* 从 cell 上取布局对象（用于把角标贴到气泡下方） */
+static BOOL SoulRecallIsBlockedForCell(UIView *cell, id layout) {
+    NSString *mid = layout ? SoulRecallMsgId(layout) : nil;
+    if (!mid.length && cell) mid = SoulRecallMsgId(cell);
+    if (!mid.length && cell) mid = SoulBoundRecallMsgId(cell);
+    return SoulRecallIsBlockedId(mid);
+}
+
+/* 从 cell 上取布局对象（用于防撤回角标识别消息 ID） */
 static id SoulCellLayout(UIView *cell) {
     SEL sels[3] = { NSSelectorFromString(@"msgLayout"), NSSelectorFromString(@"layout"),
                     NSSelectorFromString(@"messageLayout") };
@@ -781,9 +827,7 @@ static id SoulCellLayout(UIView *cell) {
     return nil;
 }
 
-static const CGFloat kSoulRecallBadgeH = 11.0;
-
-/* 找 cell 里的气泡视图（SOChatBubbleView），角标要贴它的下边 */
+/* 找 cell 里的气泡视图（SOChatBubbleView），作为旧版回退锚点 */
 static UIView *SoulBubbleView(UIView *cell) {
     UIView *cv = cell;
     if ([cell isKindOfClass:[UITableViewCell class]]) cv = ((UITableViewCell *)cell).contentView;
@@ -791,143 +835,215 @@ static UIView *SoulBubbleView(UIView *cell) {
     UIView *best = nil;
     for (UIView *sv in cv.subviews) {
         NSString *cn = NSStringFromClass([sv class]);
-        if ([cn rangeOfString:@"Bubble"].location == NSNotFound) continue;
+        if (sv.hidden || sv.alpha < 0.01 || [cn rangeOfString:@"Bubble"].location == NSNotFound) continue;
         if (sv.bounds.size.width <= 1.0 || sv.bounds.size.height <= 1.0) continue;
         if (!best || sv.bounds.size.width > best.bounds.size.width) best = sv;
     }
     return best;
 }
 
-static void SoulApplyRecallBadge(UIView *cell, id layout, BOOL blocked) {
-    if (!cell) return;
-    UIView *old = [cell viewWithTag:kSoulRecallBadgeTag];
-    if (!blocked) {
-        if (old) { [old removeFromSuperview]; SoulLog(@"anti-recall: badge removed cell=%@", NSStringFromClass([cell class])); }
+static BOOL SoulSkipGroup(NSString *g);
+
+// Private-chat cells share this base layout method. Render anti-recall badge first
+// so the timestamp always avoids the exact badge frame without overlap.
+static void (*originalTimeLayout)(id, SEL);
+static void (*originalTimeReuse)(id, SEL);
+
+static void LayoutWithTime(id cell, SEL cmd) {
+    originalTimeLayout(cell, cmd);
+    UIView *bubble = SoulBubbleView(cell);
+    if (!SoulSkipGroup(@"recall")) {
+        BOOL blocked = SoulDef(kFxAntiRecall) && SoulRecallIsBlockedForCell(cell, nil);
+        SoulRenderRecallBadge(cell, bubble, blocked);
+    }
+    if (!SoulDef(kFxMessageTime) || SoulSkipGroup(@"time")) {
+        SoulRemoveTime(cell);
         return;
     }
-    UILabel *l = (UILabel *)old;
-    if (!l) {
-        l = [[UILabel alloc] init];
-        l.tag = kSoulRecallBadgeTag;
-        l.text = @"已拦截撤回";
-        l.font = [UIFont systemFontOfSize:9 weight:UIFontWeightRegular];
-        l.textColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
-            return tc.userInterfaceStyle == UIUserInterfaceStyleDark
-                ? [UIColor colorWithWhite:1.0 alpha:0.50]
-                : [UIColor colorWithWhite:0.0 alpha:0.38];
-        }];
-        l.backgroundColor = [UIColor clearColor];
-        l.textAlignment = NSTextAlignmentLeft;
-        l.layer.cornerRadius = 6;
-        l.layer.masksToBounds = YES;
-        l.userInteractionEnabled = NO;
-        l.autoresizingMask = UIViewAutoresizingNone;
-        [cell addSubview:l];
+    SoulRenderTime(cell, bubble, SoulRecallBadgeView(cell));
+}
+
+static void ReuseWithTime(id cell, SEL cmd) {
+    SoulRemoveTime(cell);
+    SoulBindProfileTime(cell, nil);
+    SoulRemoveRecallBadge(cell);
+    SoulBindRecallMsgId(cell, nil);
+    originalTimeReuse(cell, cmd);
+}
+
+// Profile cards update their constraints after the cell model has been bound.
+// Ask for a fresh layout after that pass without retaining a recycled row.
+static void (*originalProfileUpdate)(id, SEL, id);
+static void (*originalProcessLayouts)(id, SEL, id, id);
+static void (*originalTimeBarConfig)(id, SEL, id);
+static double (*originalMsgCellHeight)(id, SEL);
+
+static void ProcessTimeBarLayouts(id self, SEL cmd, id dc, id layouts) {
+    originalProcessLayouts(self, cmd, dc, layouts);
+    if (!SoulSkipGroup(@"time")) SoulRecordTimeBarTimestamps(layouts);
+}
+
+static void ConfigTimeBarCell(UIView *cell, SEL cmd, id model) {
+    originalTimeBarConfig(cell, cmd, model);
+    if (!SoulSkipGroup(@"time")) SoulApplyTimeBarCell(cell, model);
+}
+
+static double TimeBarAwareCellHeight(id self, SEL cmd) {
+    double h = originalMsgCellHeight(self, cmd);
+    if (!SoulShouldHideNativeTimeBar() || SoulSkipGroup(@"time")) return h;
+    static Class msgCls = Nil;
+    static SEL istimeSel = NULL;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        msgCls = objc_getClass("SOChatMessageModel");
+        istimeSel = NSSelectorFromString(@"istime");
+    });
+    if (msgCls && [self isKindOfClass:msgCls] && [self respondsToSelector:istimeSel]) {
+        if (((BOOL (*)(id, SEL))objc_msgSend)(self, istimeSel)) return 0.0;
     }
-    /* 每次布局都重算位置：layoutSubviews 早期 cell 高度可能还没定，之后要能纠正 */
-    CGFloat h = kSoulRecallBadgeH, w = 100;
-    CGFloat bx = 70, by = cell.bounds.size.height - h - 2;
-    UIView *bubble = SoulBubbleView(cell);
-    if (bubble) {
-        CGRect bf = [bubble convertRect:bubble.bounds toView:cell];
-        bx = bf.origin.x;
-        by = CGRectGetMaxY(bf) + 1;
+    return h;
+}
+
+static void UpdateProfileTime(UIView *cell, SEL cmd, id model) {
+    BOOL needTime = SoulDef(kFxMessageTime) && !SoulSkipGroup(@"time");
+    BOOL needRecall = SoulDef(kFxAntiRecall) && !SoulSkipGroup(@"recall");
+    SoulBindProfileTime(cell, (needTime || needRecall) ? model : nil);
+    SoulBindRecallMsgId(cell, needRecall ? SoulRecallMsgId(model) : nil);
+    originalProfileUpdate(cell, cmd, model);
+    if (!needTime && !needRecall) return;
+    __weak UIView *weakCell = cell;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIView *current = weakCell;
+        if (current.window && (SoulDef(kFxMessageTime) || SoulDef(kFxAntiRecall)))
+            [current setNeedsLayout];
+    });
+}
+
+static BOOL InstallPrivateChatCellHooks(void) {
+    if (originalTimeLayout && originalTimeReuse && originalProfileUpdate) return YES;
+    Class cls = objc_getClass("SOPrivateChatTableViewCell");
+    if (!cls) return NO;
+    if (!originalTimeLayout || !originalTimeReuse) {
+        SEL layout = @selector(layoutSubviews), reuse = @selector(prepareForReuse);
+        for (NSString *name in @[@"layoutSubviews", @"prepareForReuse"]) {
+            Method method = class_getInstanceMethod(cls, NSSelectorFromString(name));
+            if (!method || method_getNumberOfArguments(method) != 2 || method_getTypeEncoding(method)[0] != 'v') return NO;
+        }
+        if (!originalTimeLayout) SoulInstallMethodHook(cls, layout, (IMP)LayoutWithTime, (IMP *)&originalTimeLayout);
+        if (!originalTimeReuse) SoulInstallMethodHook(cls, reuse, (IMP)ReuseWithTime, (IMP *)&originalTimeReuse);
     }
-    if (!bubble && by + h > cell.bounds.size.height - 1) by = cell.bounds.size.height - h - 1;
-    if (bx < 4) bx = 4;
-    if (bx + w > cell.bounds.size.width - 4) bx = cell.bounds.size.width - w - 4;
-    CGRect f = CGRectMake(bx, by, w, h);
-    if (!CGRectEqualToRect(l.frame, f)) {
-        SoulLog(@"anti-recall: badge geo cellH=%.1f bubble=%@ -> (%.1f,%.1f)",
-                cell.bounds.size.height, bubble ? NSStringFromCGRect([bubble convertRect:bubble.bounds toView:cell]) : @"nil", bx, by);
-        l.frame = f;
+    if (!originalProfileUpdate) {
+        Class profile = objc_getClass("SOPrivateShareUserCardCell");
+        SEL update = NSSelectorFromString(@"updateSubclassingUIWithChatMessageModel:");
+        Method method = profile ? class_getInstanceMethod(profile, update) : NULL;
+        if (method && method_getNumberOfArguments(method) == 3 &&
+            method_getTypeEncoding(method)[0] == 'v') {
+            char type[8] = {0};
+            method_getArgumentType(method, 2, type, sizeof(type));
+            if (type[0] == '@') SoulInstallMethodHook(profile, update, (IMP)UpdateProfileTime, (IMP *)&originalProfileUpdate);
+        }
+    }
+    return originalTimeLayout && originalTimeReuse && originalProfileUpdate;
+}
+
+static BOOL InstallTimeHooks(void) {
+    BOOL baseReady = InstallPrivateChatCellHooks();
+    if (!originalProcessLayouts) {
+        Class displayCenter = objc_getClass("SOPCMessageDisplayCenter");
+        SEL procSel = NSSelectorFromString(@"displayCenter:processBeforeDisplayMsgLayouts:");
+        Method procMethod = displayCenter ? class_getInstanceMethod(displayCenter, procSel) : NULL;
+        if (procMethod && method_getNumberOfArguments(procMethod) == 4 &&
+            method_getTypeEncoding(procMethod)[0] == 'v') {
+            SoulInstallMethodHook(displayCenter, procSel, (IMP)ProcessTimeBarLayouts, (IMP *)&originalProcessLayouts);
+        }
+    }
+    if (!originalTimeBarConfig) {
+        Class timeBar = objc_getClass("SOChatTimeTableViewCell");
+        SEL barSel = NSSelectorFromString(@"configChatMessageModel:");
+        Method barMethod = timeBar ? class_getInstanceMethod(timeBar, barSel) : NULL;
+        if (barMethod && method_getNumberOfArguments(barMethod) == 3 &&
+            method_getTypeEncoding(barMethod)[0] == 'v') {
+            char type[8] = {0};
+            method_getArgumentType(barMethod, 2, type, sizeof(type));
+            if (type[0] == '@') SoulInstallMethodHook(timeBar, barSel, (IMP)ConfigTimeBarCell, (IMP *)&originalTimeBarConfig);
+        }
+    }
+    if (!originalMsgCellHeight) {
+        Class layoutBase = objc_getClass("SODCMsgLayout");
+        SEL heightSel = NSSelectorFromString(@"cellHeight");
+        Method heightMethod = layoutBase ? class_getInstanceMethod(layoutBase, heightSel) : NULL;
+        if (heightMethod && method_getNumberOfArguments(heightMethod) == 2 &&
+            method_getTypeEncoding(heightMethod)[0] == 'd') {
+            SoulInstallMethodHook(layoutBase, heightSel, (IMP)TimeBarAwareCellHeight, (IMP *)&originalMsgCellHeight);
+        }
+    }
+    return baseReady && originalProcessLayouts && originalTimeBarConfig && originalMsgCellHeight;
+}
+
+static void SoulApplyRecallBadge(UIView *cell, BOOL blocked) {
+    if (!cell) return;
+    if (SoulRenderRecallBadge(cell, SoulBubbleView(cell), blocked) && SoulDef(kFxMessageTime)) {
+        [cell setNeedsLayout];
     }
 }
 
-/* 立刻扫描当前可见 cell 贴角标（撤回到达时消息已在屏上） */
+/* 立刻扫描已追踪及当前可见 cell 刷新防撤回标签（撤回到达或开关切换时，含后台聊天页） */
 static void SoulRefreshRecallBadges(void) {
+    BOOL enabled = SoulDef(kFxAntiRecall);
+    NSMutableSet<UIView *> *seen = [NSMutableSet set];
+    for (UIView *c in SoulTrackedRecallCells()) {
+        [seen addObject:c];
+        id ly = SoulCellLayout(c);
+        SoulApplyRecallBadge(c, enabled && SoulRecallIsBlockedForCell(c, ly));
+    }
     UIWindow *win = SoulKeyWindow();
     if (!win) return;
     NSMutableArray *stack = [NSMutableArray arrayWithObject:win];
     while (stack.count) {
         UIView *v = [stack lastObject]; [stack removeLastObject];
         if ([v isKindOfClass:[UITableView class]]) {
-            for (UITableViewCell *c in ((UITableView *)v).visibleCells)
-                SoulApplyRecallBadge(c, SoulCellLayout(c), SoulRecallIsBlocked(c));
+            for (UITableViewCell *c in ((UITableView *)v).visibleCells) {
+                if ([seen containsObject:c]) continue;
+                id ly = SoulCellLayout(c);
+                SoulApplyRecallBadge(c, enabled && SoulRecallIsBlockedForCell(c, ly));
+            }
         } else if ([v isKindOfClass:[UICollectionView class]]) {
-            for (UICollectionViewCell *c in ((UICollectionView *)v).visibleCells)
-                SoulApplyRecallBadge(c, SoulCellLayout(c), SoulRecallIsBlocked(c));
+            for (UICollectionViewCell *c in ((UICollectionView *)v).visibleCells) {
+                if ([seen containsObject:c]) continue;
+                id ly = SoulCellLayout(c);
+                SoulApplyRecallBadge(c, enabled && SoulRecallIsBlockedForCell(c, ly));
+            }
         }
         for (UIView *s in v.subviews) [stack addObject:s];
     }
 }
 
-static BOOL SoulSkipGroup(NSString *g);
 static void (*gOrigDisplayWillCell)(id, SEL, id, id, id);
 static void (*gOrigDisplayOnCell)(id, SEL, id, id, id);
-static void SoulInstallRecallCellLayoutHook(void);
 
 static void SoulHookDisplayWillCell(id self, SEL _cmd, id dc, id cell, id layout) {
     if (gOrigDisplayWillCell) gOrigDisplayWillCell(self, _cmd, dc, cell, layout);
-    SoulInstallRecallCellLayoutHook();
-    BOOL b = SoulDef(kFxAntiRecall) && SoulRecallIsBlocked(layout);
+    if (!originalTimeLayout || !originalTimeReuse || !originalProfileUpdate) InstallPrivateChatCellHooks();
+    if ([cell isKindOfClass:UIView.class]) SoulBindRecallMsgId(cell, SoulRecallMsgId(layout));
+    BOOL b = SoulDef(kFxAntiRecall) && SoulRecallIsBlockedForCell(cell, layout);
     if (b) SoulLog(@"anti-recall: badge shown");
-    SoulApplyRecallBadge(cell, layout, b);
-    if (b) {
-        __weak UIView *wc = cell; __weak id wl = layout;
+    SoulApplyRecallBadge(cell, b);
+    if (b && [cell isKindOfClass:UIView.class]) {
+        __weak UIView *wc = cell;
         dispatch_async(dispatch_get_main_queue(), ^{
-            UIView *c = wc; id ly = wl;
-            if (c && SoulDef(kFxAntiRecall) && SoulRecallIsBlocked(ly)) SoulApplyRecallBadge(c, ly, YES);
+            UIView *c = wc;
+            if (c.window) [c setNeedsLayout];
         });
     }
 }
 static void SoulHookDisplayOnCell(id self, SEL _cmd, id dc, id cell, id layout) {
     if (gOrigDisplayOnCell) gOrigDisplayOnCell(self, _cmd, dc, cell, layout);
-    SoulApplyRecallBadge(cell, layout, SoulDef(kFxAntiRecall) && SoulRecallIsBlocked(layout));
-}
-
-/* 跟随 cell 布局自动重贴角标：滚动/刷新/复用时不会丢 */
-static void (*gOrigRecallCellLayout)(id, SEL);
-static BOOL gAntiRecallCellL = NO;
-static Class gRecallCellLayoutClass = nil;
-static void SoulHookRecallCellLayout(id self, SEL _cmd) {
-    if (gOrigRecallCellLayout) {
-        gOrigRecallCellLayout(self, _cmd);
-    } else if (gRecallCellLayoutClass) {
-        Class sup = class_getSuperclass(gRecallCellLayoutClass);
-        Method m = sup ? class_getInstanceMethod(sup, _cmd) : NULL;
-        IMP imp = m ? method_getImplementation(m) : NULL;
-        if (imp) ((void (*)(id, SEL))imp)(self, _cmd);
-    }
-    if (!gAntiRecallBadge || !gRecallBlockedIds) return;
-    if (!SoulDef(kFxAntiRecall)) return;
-    NSString *cn = NSStringFromClass([self class]);
-    if ([cn rangeOfString:@"Message"].location == NSNotFound) return;
-    id layout = SoulCellLayout(self);
-    if (!layout) return;
-    SoulApplyRecallBadge(self, layout, SoulRecallIsBlocked(layout));
-}
-/* 类可能启动后才注册，故惰性安装。该类自身没实现 layoutSubviews，就给它加一个，
-   hook 里显式调用父类实现，避免误改 UIKit 的继承实现。 */
-static void SoulInstallRecallCellLayoutHook(void) {
-    if (gAntiRecallCellL) return;
-    Class c = objc_getClass("SOChatTextMessageTableViewCell");
-    if (!c) return;
-    SEL sel = NSSelectorFromString(@"layoutSubviews");
-    BOOL own = SoulClassImplements(c, sel);
-    if (own) {
-        SoulInstallMethodHook(c, sel, (IMP)SoulHookRecallCellLayout, (IMP *)&gOrigRecallCellLayout);
-        if (!gOrigRecallCellLayout) return;
-    } else {
-        if (!class_addMethod(c, sel, (IMP)SoulHookRecallCellLayout, "v@:")) return;
-        gOrigRecallCellLayout = NULL;
-    }
-    gRecallCellLayoutClass = c;
-    gAntiRecallCellL = YES;
-    SoulLog(@"anti-recall: cell layout hook installed own=%d", own);
+    if ([cell isKindOfClass:UIView.class]) SoulBindRecallMsgId(cell, SoulRecallMsgId(layout));
+    SoulApplyRecallBadge(cell, SoulDef(kFxAntiRecall) && SoulRecallIsBlockedForCell(cell, layout));
 }
 
 static void SoulInstallRecallBadgeHook(void) {
+    InstallPrivateChatCellHooks();
     if (gAntiRecallBadge) return;
     Class c = objc_getClass("SOPCMessageDisplayCenter");
     if (!c) return;
@@ -940,7 +1056,6 @@ static void SoulInstallRecallBadgeHook(void) {
         SoulLog(@"anti-recall: badge hook installed (will=%d on=%d)",
                 gOrigDisplayWillCell != NULL, gOrigDisplayOnCell != NULL);
     }
-    SoulInstallRecallCellLayoutHook();
 }
 
 static void SoulRecallKickRefresh(id manager, id model) {
@@ -958,8 +1073,6 @@ static void SoulRecallKickRefresh(id manager, id model) {
 
 static void SoulHookPCUpdateInChatRecall(id self, SEL _cmd, id model, id recalMsg) {
     if (SoulDef(kFxAntiRecall)) {
-        NSString *mid = nil;
-        @try { mid = [recalMsg valueForKey:@"msgId"]; } @catch (__unused NSException *e) {}
         SoulLog(@"anti-recall: private-chat recall blocked");
         SoulRecallMarkBlocked(model);
         SoulRecallMarkBlocked(recalMsg);
@@ -1884,6 +1997,7 @@ static void SoulTweakInit(void) {
             SoulInstallMethodHook(webvc, NSSelectorFromString(@"viewDidAppear:"),
                                   (IMP)SoulHookWebDidAppear, (IMP *)&gOrigWebDidAppear);
         }
+        SoulRetryInstall(^BOOL{ return SoulInstallTabBarEntryHooks(); }, 20);
     }
     if (!SoulSkipGroup(@"snap")) { SoulInstallSnapHooksRetry(12); SoulInstallSnapProbes(); SoulInstallSnapMultiHooks(); }
     if (!SoulSkipGroup(@"wm")) { SoulInstallWatermarkHooks(); SoulInstallVideoWatermarkHooks(); }
@@ -1891,6 +2005,7 @@ static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"net")) SoulInstallNetHooks();
     if (!SoulSkipGroup(@"share")) SoulInstallShareHooks();
     if (!SoulSkipGroup(@"blockview")) SoulInstallBlockViewHooksRetry(24);
+    if (!SoulSkipGroup(@"time")) SoulRetryInstall(^BOOL{ return InstallTimeHooks(); }, 20);
     if (!SoulSkipGroup(@"recall")) SoulInstallAntiRecallHooksRetry(20);
     if (!SoulSkipGroup(@"limit")) SoulInstallLimitHooksRetry(24);
     if (!SoulSkipGroup(@"ownrecall")) SoulInstallOwnRecallHooksRetry(24);

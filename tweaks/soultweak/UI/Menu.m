@@ -1,75 +1,85 @@
 #import <objc/runtime.h>
-#import <objc/message.h>
 #import "Settings.h"
+#import "Tools.h"
+#import "../Features/MessageTime.h"
 #import "../Core/Config.h"
 
+static UIColor *SFXPalette(uint32_t day, uint32_t night) {
+    return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        uint32_t rgb = traits.userInterfaceStyle == UIUserInterfaceStyleDark ? night : day;
+        return [UIColor colorWithRed:(rgb >> 16)/255.0 green:((rgb >> 8)&255)/255.0 blue:(rgb&255)/255.0 alpha:1];
+    }];
+}
+static UIColor *PanelColor(void) { return SFXPalette(0xf4f5f7, 0x15171c); }
+static UIColor *CardColor(void) { return SFXPalette(0xffffff, 0x20232a); }
+static UIColor *TrackColor(void) { return SFXPalette(0xe8ebef, 0x242832); }
+static UIColor *AccentColor(void) { return SFXPalette(0x008f84, 0x45d9c8); }
+static UIColor *AccentSoftColor(void) { return SFXPalette(0xe6f6f4, 0x1b3230); }
+static UIColor *DividerColor(void) { return SFXPalette(0xebedf0, 0x2c303a); }
+
 @interface SFXOption : NSObject
-@property (copy) NSString *title, *key, *symbol, *hint;
+@property (copy) NSString *title, *key, *section, *hint;
 @end
 @implementation SFXOption
 @end
 
 @interface SFXGroup : NSObject
-@property (copy) NSString *title, *symbol, *hint;
-@property (strong) UIColor *color;
+@property (copy) NSString *title, *symbol;
 @property (copy) NSArray<SFXOption *> *options;
 @end
 @implementation SFXGroup
 @end
 
-static SFXOption *Option(NSString *title, NSString *key, NSString *symbol, NSString *hint) {
+static SFXOption *Option(NSString *title, NSString *key, NSString *section, NSString *hint) {
     SFXOption *item = [SFXOption new];
     item.title = title;
     item.key = key;
-    item.symbol = symbol;
+    item.section = section;
     item.hint = hint;
     return item;
 }
 
-static SFXGroup *Group(NSString *title, NSString *symbol, UIColor *color, NSString *hint, NSArray *options) {
+static SFXGroup *Group(NSString *title, NSString *symbol, NSArray *options) {
     SFXGroup *group = [SFXGroup new];
     group.title = title;
     group.symbol = symbol;
-    group.color = color;
-    group.hint = hint;
     group.options = options;
     return group;
 }
 
 static NSArray<SFXGroup *> *Catalog(void) {
     return @[
-        Group(@"聊天互动", @"bubble.left.and.bubble.right.fill", UIColor.systemIndigoColor, @"骰子、语音与消息撤回", @[
-            Option(@"骰子与猜拳", kDiceEnabledKey, @"die.face.5.fill", @"发送前选择点数或手势，也可保留随机结果。"),
-            Option(@"语音自动转文字", kFxAutoVoiceText, @"waveform", @"仅处理私聊中显示的语音，群聊暂不支持。"),
-            Option(@"消息防撤回", kFxAntiRecall, @"arrow.uturn.backward.circle.fill", @"私聊和群聊共用这一项。"),
-            Option(@"超时撤回自己的消息", kFxOwnRecall, @"clock.arrow.circlepath", @"实验功能。仅影响本地菜单，可能导致闪退，建议关闭。"),
-            Option(@"隐藏挚友邀请", kFxNoCloseFriend, @"person.2.fill", @"语音匹配时不显示添加挚友的提示。")
+        Group(@"聊天", @"bubble.left", @[
+            Option(@"骰子与猜拳", kDiceEnabledKey, @"聊天小工具", @""),
+            Option(@"语音自动转文字", kFxAutoVoiceText, @"聊天小工具", @"仅支持私聊。"),
+            Option(@"消息时间", kFxMessageTime, @"消息显示", @"时分、秒和日期格式"),
+            Option(@"消息防撤回", kFxAntiRecall, @"消息撤回", @""),
+            Option(@"超时撤回自己的消息", kFxOwnRecall, @"消息撤回", @"仅影响本地菜单，可能不稳定。"),
+            Option(@"隐藏挚友邀请", kFxNoCloseFriend, @"邀请", @""),
+            Option(@"放宽送礼限制", kFxGiftFree, @"聊天限制", @"依赖特定版本，建议保持关闭。"),
+            Option(@"放宽礼仪分限制", kFxEtiquetteFree, @"聊天限制", @"仅影响本地判断。")
         ]),
-        Group(@"已读与状态", @"eye.slash.fill", UIColor.systemTealColor, @"未读数、已读回执与活动状态", @[
-            Option(@"自动标记已读", kFxAutoRead, @"checkmark.circle.fill", @"收到消息后尝试清除未读数。可能同时发送回执，效果待验证。"),
-            Option(@"禁止已读回执", kFxBlockRead, @"envelope.badge.fill", @"单独控制回执发送。与自动已读同时开启时，结果待验证。"),
-            Option(@"隐藏输入与访问状态", kFxBlockInput, @"keyboard", @"同时控制正在输入和查看主页两种状态。"),
-            Option(@"回前台清理通知", kFxClearNotif, @"bell.slash.fill", @"打开 SOUL 时移除通知中心里已送达的 SOUL 通知。")
+        Group(@"状态", @"eye", @[
+            Option(@"自动标记已读", kFxAutoRead, @"已读", @"可能同时发送已读回执，效果待验证。"),
+            Option(@"禁止已读回执", kFxBlockRead, @"已读", @""),
+            Option(@"隐藏输入与访问状态", kFxBlockInput, @"状态与通知", @""),
+            Option(@"回前台清理通知", kFxClearNotif, @"状态与通知", @"清除通知中心里已送达的 SOUL 通知。")
         ]),
-        Group(@"相册与分享", @"photo.on.rectangle.angled", UIColor.systemBlueColor, @"图片、视频与主页分享", @[
-            Option(@"图片与视频无水印保存", kFxSaveNoWM, @"square.and.arrow.up.fill", @"控制相册保存时的水印选项，不处理原文件已有的水印。"),
-            Option(@"分享选项", kFxShareHome, @"person.crop.circle", @"影响主页与部分帖子分享菜单，具体页面待验证。"),
-            Option(@"放宽选择数量", kFxPickerFree, @"rectangle.stack.fill", @"选择器上限设为 99，实际发送数量可能更少。"),
-            Option(@"阅后即焚多次查看", kFxSnapUnlock, @"timer", @"涉及截屏和重复查看，请尊重对方的隐私。")
+        Group(@"分享", @"square.and.arrow.up", @[
+            Option(@"图片与视频无水印保存", kFxSaveNoWM, @"保存与分享", @""),
+            Option(@"分享选项", kFxShareHome, @"保存与分享", @"影响主页和部分帖子的分享菜单。"),
+            Option(@"放宽选择数量", kFxPickerFree, @"媒体选择", @"最多选择 99 项，实际发送数量可能更少。"),
+            Option(@"阅后即焚多次查看", kFxSnapUnlock, @"隐私", @"请尊重对方的隐私。")
         ]),
-        Group(@"界面与声音", @"slider.horizontal.3", UIColor.systemPurpleColor, @"广告、弹窗与匹配音乐", @[
-            Option(@"跳过开屏广告", kFxNoSplashAd, @"rectangle.portrait.fill", @"仅在启动时生效，系统启动图仍会显示。"),
-            Option(@"隐藏应用内广告", kFxNoAds, @"rectangle.slash.fill", @"包括信息流、搜索、评论和群聊，不影响开屏。"),
-            Option(@"隐藏青少年模式提示", kFxNoTeenPopup, @"bubble.left.fill", @"仅控制部分页面的提示。"),
-            Option(@"关闭匹配音乐", kFxMuteMatchBgm, @"speaker.slash.fill", @"匹配时不播放背景音乐。"),
-            Option(@"隐藏语音装扮提示", kFxVoiceUnlock, @"mic.fill", @"只调整本地显示，无法确认装扮状态。")
+        Group(@"广告", @"nosign", @[
+            Option(@"跳过开屏广告", kFxNoSplashAd, @"广告", @""),
+            Option(@"隐藏应用内广告", kFxNoAds, @"广告", @"")
         ]),
-        Group(@"实验功能", @"testtube.2", UIColor.systemOrangeColor, @"尚未验证，可能影响稳定性", @[
-            Option(@"放宽送礼限制", kFxGiftFree, @"gift.fill", @"涉及特定版本的代码修改，建议保持关闭。"),
-            Option(@"放宽礼仪分限制", kFxEtiquetteFree, @"star.fill", @"仅涉及客户端判断，服务端结果未知。")
-        ]),
-        Group(@"诊断", @"stethoscope", UIColor.systemGrayColor, @"调试日志与文件记录", @[
-            Option(@"调试日志", kFxDebugLog, @"doc.text.fill", @"同时写入系统和本地文件。关闭后停止追加，已有文件保留。")
+        Group(@"其他", @"gearshape", @[
+            Option(@"隐藏青少年模式提示", kFxNoTeenPopup, @"提示", @""),
+            Option(@"关闭匹配音乐", kFxMuteMatchBgm, @"声音", @""),
+            Option(@"隐藏语音装扮提示", kFxVoiceUnlock, @"声音", @"仅隐藏提示，不改变装扮状态。"),
+            Option(@"调试日志", kFxDebugLog, @"日志", @"同时记录系统日志和文件日志，关闭后保留旧文件。")
         ])
     ];
 }
@@ -78,51 +88,98 @@ static BOOL Enabled(SFXOption *item) {
     return SoulDef(item.key);
 }
 
-// The same orbital mark appears on the settings page and on the overview.
+// Glassy indigo-to-teal circular emblem with a crisp 4-point star and slim orbital arc.
 static UIImage *Orbit(CGFloat size) {
-    UIGraphicsImageRenderer *canvas = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(size, size)];
+    UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
+    fmt.opaque = NO;
+    UIGraphicsImageRenderer *canvas = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(size, size) format:fmt];
     UIImage *image = [canvas imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         CGContextRef g = ctx.CGContext;
-        CGContextScaleCTM(g, size / 48, size / 48);
-        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 48, 48) cornerRadius:15] addClip];
-        UIColor *a = [UIColor colorWithRed:0.35 green:0.28 blue:0.92 alpha:1];
-        UIColor *b = [UIColor colorWithRed:0.10 green:0.78 blue:0.79 alpha:1];
+        CGContextScaleCTM(g, size / 48.0, size / 48.0);
+        CGRect circle = CGRectMake(1.0, 1.0, 46.0, 46.0);
+        CGContextSaveGState(g);
+        [[UIBezierPath bezierPathWithOvalInRect:circle] addClip];
+
         CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
-        CGGradientRef gradient = CGGradientCreateWithColors(rgb, (__bridge CFArrayRef)@[(id)a.CGColor,(id)b.CGColor], NULL);
-        CGContextDrawLinearGradient(g, gradient, CGPointZero, CGPointMake(46,48), 0);
-        CGGradientRelease(gradient);
+        UIColor *c0 = [UIColor colorWithRed:0.36 green:0.30 blue:0.96 alpha:1];
+        UIColor *c1 = [UIColor colorWithRed:0.10 green:0.66 blue:0.91 alpha:1];
+        UIColor *c2 = [UIColor colorWithRed:0.07 green:0.77 blue:0.69 alpha:1];
+        CGFloat locs[3] = {0.0, 0.52, 1.0};
+        CGGradientRef grad = CGGradientCreateWithColors(rgb, (__bridge CFArrayRef)@[(id)c0.CGColor, (id)c1.CGColor, (id)c2.CGColor], locs);
+        CGContextDrawLinearGradient(g, grad, CGPointMake(4, 2), CGPointMake(44, 46), 0);
+        CGGradientRelease(grad);
+
+        // Soft upper-left glass specular sheen.
+        UIColor *g0 = [UIColor colorWithWhite:1.0 alpha:0.34];
+        UIColor *g1 = [UIColor colorWithWhite:1.0 alpha:0.0];
+        CGGradientRef glow = CGGradientCreateWithColors(rgb, (__bridge CFArrayRef)@[(id)g0.CGColor, (id)g1.CGColor], NULL);
+        CGContextDrawRadialGradient(g, glow, CGPointMake(16, 12), 1, CGPointMake(18, 16), 24, 0);
+        CGGradientRelease(glow);
         CGColorSpaceRelease(rgb);
-        CGContextTranslateCTM(g,24,24);
-        CGContextRotateCTM(g,-0.55);
-        [UIColor.whiteColor set];
-        CGContextSetLineWidth(g,2.2);
-        CGContextStrokeEllipseInRect(g, CGRectMake(-18,-7,36,14));
-        CGContextFillEllipseInRect(g, CGRectMake(-9,-9,18,18));
-        CGContextFillEllipseInRect(g, CGRectMake(9,-12,5,5));
+
+        // Slim tilted orbital ring.
+        CGContextSaveGState(g);
+        CGContextTranslateCTM(g, 24.0, 24.0);
+        CGContextRotateCTM(g, -0.52);
+        [[UIColor colorWithWhite:1.0 alpha:0.72] setStroke];
+        UIBezierPath *ring = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(-16.5, -6.2, 33.0, 12.4)];
+        ring.lineWidth = 1.65;
+        [ring stroke];
+        // Tiny orbiting spark.
+        [[UIColor colorWithWhite:1.0 alpha:0.96] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(11.6, -7.0, 4.2, 4.2)] fill];
+        CGContextRestoreGState(g);
+
+        // Centered crisp 4-point star emblem.
+        UIBezierPath *star = [UIBezierPath bezierPath];
+        CGFloat cx = 24.0, cy = 24.0, r = 10.6;
+        [star moveToPoint:CGPointMake(cx, cy - r)];
+        [star addQuadCurveToPoint:CGPointMake(cx + r, cy) controlPoint:CGPointMake(cx + 2.2, cy - 2.2)];
+        [star addQuadCurveToPoint:CGPointMake(cx, cy + r) controlPoint:CGPointMake(cx + 2.2, cy + 2.2)];
+        [star addQuadCurveToPoint:CGPointMake(cx - r, cy) controlPoint:CGPointMake(cx - 2.2, cy + 2.2)];
+        [star addQuadCurveToPoint:CGPointMake(cx, cy - r) controlPoint:CGPointMake(cx - 2.2, cy - 2.2)];
+        [star closePath];
+        [UIColor.whiteColor setFill];
+        [star fill];
+        CGContextRestoreGState(g);
+
+        // Delicate inner glass rim highlight.
+        [[UIColor colorWithWhite:1.0 alpha:0.34] setStroke];
+        UIBezierPath *rim = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(circle, 0.5, 0.5)];
+        rim.lineWidth = 1.0;
+        [rim stroke];
     }];
     return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-static UIImage *Tile(NSString *symbol, UIColor *color) {
-    UIGraphicsImageRenderer *canvas = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(34,34)];
-    UIImage *image = [canvas imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [color setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0,0,34,34) cornerRadius:10] fill];
-        UIImage *glyph = [UIImage systemImageNamed:symbol] ?: [UIImage systemImageNamed:@"sparkles"];
-        glyph = [glyph imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal];
-        CGFloat scale = 21 / MAX(glyph.size.width,glyph.size.height);
-        CGFloat w = glyph.size.width*scale, h = glyph.size.height*scale;
-        [glyph drawInRect:CGRectMake((34-w)/2, (34-h)/2, w, h)];
+static UIImage *OptionBadgeImage(NSString *symbol, UITraitCollection *traits) {
+    UIColor *bg = [AccentSoftColor() resolvedColorWithTraitCollection:traits];
+    UIColor *fg = [AccentColor() resolvedColorWithTraitCollection:traits];
+    UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
+    fmt.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(30, 30) format:fmt];
+    UIImage *img = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [bg setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, 30, 30) cornerRadius:8.5] fill];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:14.5 weight:UIImageSymbolWeightMedium];
+        UIImage *glyph = [[UIImage systemImageNamed:symbol withConfiguration:cfg] imageWithTintColor:fg renderingMode:UIImageRenderingModeAlwaysOriginal];
+        CGSize gs = glyph.size;
+        [glyph drawInRect:CGRectMake((30.0 - gs.width)/2.0, (30.0 - gs.height)/2.0, gs.width, gs.height)];
     }];
-    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    return [img imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
+
+@protocol SFXPanelRouting <NSObject>
+- (void)showPage:(UITableViewController *)page;
+@end
 
 @interface SFXMenu : UITableViewController <UISearchBarDelegate>
+- (void)refreshMenu;
 @property (copy) NSArray<SFXGroup *> *groups;
 @property (strong) SFXGroup *detail;
 @property (strong) UISearchBar *search;
-@property (copy) NSArray<SFXOption *> *results;
-@property BOOL activeOnly;
+@property (copy) NSArray<NSArray<SFXOption *> *> *sections;
+@property (copy) NSArray<NSString *> *headings;
 @end
 
 @implementation SFXMenu
@@ -130,53 +187,71 @@ static UIImage *Tile(NSString *symbol, UIColor *color) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.tableView.rowHeight = UITableViewAutomaticDimension;
-    self.tableView.estimatedRowHeight = 78;
+    self.tableView.estimatedRowHeight = 56;
     self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
-    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
-        initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(finish)];
-    if (self.detail || self.activeOnly) {
-        self.title = self.detail.title ?: @"已开启";
-        self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
-    } else {
-        self.groups = Catalog();
-        self.title = @"SOUL 助手";
-        self.navigationItem.backButtonTitle = @"助手";
-        self.search = [[UISearchBar alloc] initWithFrame:CGRectMake(0,0,self.view.bounds.size.width,56)];
-        self.search.searchBarStyle = UISearchBarStyleMinimal;
-        self.search.placeholder = @"搜索功能";
-        self.search.delegate = self;
-        self.tableView.tableHeaderView = self.search;
-    }
+    self.tableView.backgroundColor = PanelColor();
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleSingleLine;
+    self.tableView.separatorColor = DividerColor();
+    self.tableView.separatorInset = UIEdgeInsetsMake(0, 58, 0, 16);
+    self.tableView.sectionFooterHeight = 4;
+    self.tableView.sectionHeaderTopPadding = 4;
+    self.tableView.cellLayoutMarginsFollowReadableWidth = NO;
+    self.groups = Catalog();
+    self.detail = self.groups.firstObject;
+    self.search = [[UISearchBar alloc] initWithFrame:CGRectMake(0,0,self.view.bounds.size.width,52)];
+    self.search.searchBarStyle = UISearchBarStyleMinimal;
+    self.search.placeholder = @"搜索全部功能";
+    self.search.delegate = self;
+    [self refreshMenu];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
-    [self refreshMenu];
+    [self.tableView reloadData];
 }
 
-- (void)finish {
-    [self.navigationController dismissViewControllerAnimated:YES completion:nil];
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    if (previous.userInterfaceStyle != self.traitCollection.userInterfaceStyle) {
+        [self.tableView reloadData];
+    }
 }
 
 - (void)refreshMenu {
     NSString *query = [self.search.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    if (self.detail) {
-        self.results = self.detail.options;
-    } else if (query.length || self.activeOnly) {
-        NSMutableArray *matches = [NSMutableArray array];
+    NSMutableArray<NSString *> *titles = [NSMutableArray array];
+    NSMutableArray<NSMutableArray *> *sections = [NSMutableArray array];
+    void (^append)(NSString *, SFXOption *) = ^(NSString *title, SFXOption *row) {
+        if (![titles.lastObject isEqualToString:title]) {
+            [titles addObject:title];
+            [sections addObject:[NSMutableArray array]];
+        }
+        [sections.lastObject addObject:row];
+    };
+    if (!query.length) {
+        for (SFXOption *item in self.detail.options) append(item.section, item);
+    } else {
         for (SFXGroup *group in self.groups) {
             for (SFXOption *item in group.options) {
-                if (self.activeOnly ? Enabled(item) :
-                    ([item.title localizedCaseInsensitiveContainsString:query] ||
-                     [item.hint localizedCaseInsensitiveContainsString:query] ||
-                     [group.title localizedCaseInsensitiveContainsString:query])) {
-                    [matches addObject:item];
-                }
+                if ([item.title localizedCaseInsensitiveContainsString:query] ||
+                    [item.hint localizedCaseInsensitiveContainsString:query] ||
+                    [item.section localizedCaseInsensitiveContainsString:query] ||
+                    [group.title localizedCaseInsensitiveContainsString:query])
+                    append(group.title, item);
             }
         }
-        self.results = matches;
+    }
+    self.sections = sections;
+    self.headings = titles;
+    if (!sections.count) {
+        UILabel *empty = [UILabel new];
+        empty.text = @"没有匹配的功能";
+        empty.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
+        empty.textAlignment = NSTextAlignmentCenter;
+        empty.textColor = UIColor.secondaryLabelColor;
+        self.tableView.backgroundView = empty;
     } else {
-        self.results = nil;
+        self.tableView.backgroundView = nil;
     }
     [self.tableView reloadData];
 }
@@ -185,170 +260,713 @@ static UIImage *Tile(NSString *symbol, UIColor *color) {
 - (void)searchBarSearchButtonClicked:(UISearchBar *)bar { [bar resignFirstResponder]; }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
-    return self.results ? 1 : 2;
+    return self.sections.count;
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
-    return self.results ? self.results.count : (section == 0 ? 1 : self.groups.count);
+    return self.sections[section].count;
 }
 
-- (NSString *)tableView:(UITableView *)table titleForHeaderInSection:(NSInteger)section {
-    if (!self.results) return section == 1 ? @"功能分组" : nil;
-    if (!self.results.count) return self.activeOnly ? @"目前没有开启的功能" : @"没有匹配的功能";
-    if (self.detail) return self.detail.hint;
-    return self.activeOnly ? @"关闭后会从此列表移除" : @"搜索结果";
+- (CGFloat)tableView:(UITableView *)table heightForHeaderInSection:(NSInteger)section {
+    return 36;
 }
 
-- (NSString *)tableView:(UITableView *)table titleForFooterInSection:(NSInteger)section {
-    if (self.results || section != 1) return nil;
-    return @"已开启数量按开关统计，实际效果取决于 SOUL 版本。";
+- (UIView *)tableView:(UITableView *)table viewForHeaderInSection:(NSInteger)section {
+    UIView *header = [UIView new];
+    UILabel *title = [UILabel new];
+    title.translatesAutoresizingMaskIntoConstraints = NO;
+    title.text = self.headings[section];
+    title.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    title.textColor = UIColor.secondaryLabelColor;
+    title.accessibilityTraits = UIAccessibilityTraitHeader;
+    [header addSubview:title];
+    [NSLayoutConstraint activateConstraints:@[
+        [title.leadingAnchor constraintEqualToAnchor:header.leadingAnchor constant:20],
+        [title.bottomAnchor constraintEqualToAnchor:header.bottomAnchor constant:-8]
+    ]];
+    return header;
+}
+
+static NSString *IconForOption(NSString *key) {
+    static NSDictionary *symbols;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        symbols = @{ kDiceEnabledKey:@"die.face.5", kFxMessageTime:@"clock", kFxAutoVoiceText:@"waveform",
+            kFxAntiRecall:@"arrow.uturn.backward.circle", kFxOwnRecall:@"clock.arrow.circlepath",
+            kFxNoCloseFriend:@"person.2", kFxGiftFree:@"gift", kFxEtiquetteFree:@"star",
+            kFxAutoRead:@"envelope.open", kFxBlockRead:@"envelope", kFxBlockInput:@"keyboard",
+            kFxClearNotif:@"bell.slash", kFxSaveNoWM:@"photo", kFxShareHome:@"person.crop.circle",
+            kFxPickerFree:@"rectangle.stack", kFxSnapUnlock:@"timer", kFxNoSplashAd:@"rectangle.portrait",
+            kFxNoAds:@"nosign", kFxNoTeenPopup:@"figure.and.child.holdinghands", kFxMuteMatchBgm:@"speaker.slash",
+            kFxVoiceUnlock:@"mic", kFxDebugLog:@"doc.text" };
+    });
+    return symbols[key] ?: @"circle";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    // Separate cells keep switches bound to a stable key when search results change.
+    SFXOption *item = self.sections[path.section][path.row];
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     UIListContentConfiguration *label = [UIListContentConfiguration subtitleCellConfiguration];
-    label.textProperties.numberOfLines = 0;
-    label.secondaryTextProperties.numberOfLines = 0;
-    label.secondaryTextProperties.color = UIColor.secondaryLabelColor;
-    label.textToSecondaryTextVerticalPadding = 4;
-    label.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(14,16,14,12);
-    if (self.results) {
-        SFXOption *item = self.results[path.row];
-        label.text = item.title;
-        label.secondaryText = item.hint;
-        SFXGroup *owner = self.detail;
-        for (SFXGroup *group in self.groups) {
-            if ([group.options containsObject:item]) { owner = group; break; }
-        }
-        label.image = Tile(item.symbol, owner.color);
-        UISwitch *toggle = [UISwitch new];
-        toggle.accessibilityLabel = item.title;
-        toggle.accessibilityHint = item.hint;
-        toggle.onTintColor = UIColor.systemIndigoColor;
-        toggle.on = Enabled(item);
-        __weak SFXMenu *weakMenu = self;
-        [toggle addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
-            UISwitch *sender = action.sender;
-            SoulSetDef(item.key, sender.isOn);
-            if (weakMenu.activeOnly) [weakMenu refreshMenu];
-        }] forControlEvents:UIControlEventValueChanged];
-        cell.accessoryView = toggle;
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    } else {
+    label.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, 16, 12, 16);
+    label.text = item.title;
+    label.textProperties.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightMedium];
+    label.textProperties.color = UIColor.labelColor;
+    label.image = OptionBadgeImage(IconForOption(item.key), self.traitCollection);
+    label.imageToTextPadding = 12;
+    cell.backgroundColor = CardColor();
+    if ([item.key isEqual:kFxMessageTime]) {
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-        if (path.section == 0) {
-            NSInteger count = 0, total = 0;
-            for (SFXGroup *group in self.groups) {
-                total += group.options.count;
-                for (SFXOption *item in group.options) count += Enabled(item);
-            }
-            label.text = [NSString stringWithFormat:@"已开启 %ld 项", (long)count];
-            label.textProperties.font = [UIFont preferredFontForTextStyle:UIFontTextStyleTitle2];
-            label.secondaryText = [NSString stringWithFormat:@"共 %ld 项 · 查看已开启的功能", (long)total];
-            label.image = Orbit(52);
-            cell.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
-                return traits.userInterfaceStyle == UIUserInterfaceStyleDark
-                    ? [UIColor colorWithRed:0.16 green:0.16 blue:0.28 alpha:1]
-                    : [UIColor colorWithRed:0.91 green:0.92 blue:1 alpha:1];
-            }];
-        } else {
-            SFXGroup *group = self.groups[path.row];
-            NSInteger count = 0;
-            for (SFXOption *item in group.options) count += Enabled(item);
-            label.text = group.title;
-            label.image = Tile(group.symbol, group.color);
-            label.secondaryText = group.hint;
-            if (count) {
-                label.text = [NSString stringWithFormat:@"%@  ·  %ld 项开启", group.title, (long)count];
-            }
-        }
+        label.secondaryText = Enabled(item) ? SoulFormatTime(NSDate.date, SoulTimeStyle()) : @"关闭";
+        label.secondaryTextProperties.font = Enabled(item)
+            ? [UIFont monospacedDigitSystemFontOfSize:12.5 weight:UIFontWeightRegular]
+            : [UIFont systemFontOfSize:12.5];
+        label.secondaryTextProperties.color = Enabled(item) ? AccentColor() : UIColor.secondaryLabelColor;
+        label.textToSecondaryTextVerticalPadding = 3;
+        cell.contentConfiguration = label;
+        return cell;
     }
+    if (item.hint.length) {
+        label.secondaryText = item.hint;
+        label.secondaryTextProperties.font = [UIFont systemFontOfSize:12];
+        label.secondaryTextProperties.numberOfLines = 0;
+        label.secondaryTextProperties.color = UIColor.secondaryLabelColor;
+        label.textToSecondaryTextVerticalPadding = 3;
+    }
+    UISwitch *toggle = [UISwitch new];
+    toggle.accessibilityLabel = item.title;
+    toggle.accessibilityHint = item.hint;
+    toggle.onTintColor = SFXPalette(0x00b4a2, 0x00a896);
+    toggle.transform = CGAffineTransformMakeScale(0.92, 0.92);
+    toggle.on = Enabled(item);
+    [toggle addAction:[UIAction actionWithHandler:^(UIAction *action) {
+        UISwitch *sender = action.sender;
+        SoulSetDef(item.key, sender.isOn);
+    }] forControlEvents:UIControlEventValueChanged];
+    cell.accessoryView = toggle;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
     cell.contentConfiguration = label;
     return cell;
 }
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
-    if (self.results) return;
+    SFXOption *item = self.sections[path.section][path.row];
+    if (![item.key isEqual:kFxMessageTime]) return;
     [self.search resignFirstResponder];
-    SFXMenu *next = [[SFXMenu alloc] initWithStyle:UITableViewStyleInsetGrouped];
-    next.groups = self.groups;
-    if (path.section == 0) next.activeOnly = YES;
-    else next.detail = self.groups[path.row];
-    [self.navigationController pushViewController:next animated:YES];
+    SFXTimeOptions *next = [[SFXTimeOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    [(id<SFXPanelRouting>)self.parentViewController showPage:next];
+}
+@end
+
+// The backdrop is a sibling behind the floating card. Taps inside the
+// card, including table padding and the search field, never reach it.
+@interface SFXSettingsOverlay : UIViewController <SFXPanelRouting>
+@property (strong) UIView *card;
+@property (strong) UIView *cardShadow;
+@property (strong) UILabel *heading;
+@property (strong) UIButton *back;
+@property (strong) NSMutableArray<UITableViewController *> *pages;
+@property (strong) UIView *body;
+@property (strong) UIView *brand;
+@property (strong) UIView *categoryBar;
+@property (strong) UIButton *findButton;
+@property (strong) NSLayoutConstraint *bodyTop;
+@property (strong) UIStackView *tabs;
+@property (copy) NSArray<UIButton *> *buttons;
+@property (assign) BOOL didAnimateIn;
+@end
+
+@implementation SFXSettingsOverlay
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.clearColor;
+    UIControl *backdrop = [[UIControl alloc] initWithFrame:self.view.bounds];
+    backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    backdrop.backgroundColor = [UIColor colorWithWhite:0 alpha:0.52];
+    backdrop.isAccessibilityElement = YES;
+    backdrop.accessibilityTraits = UIAccessibilityTraitButton;
+    backdrop.accessibilityLabel = @"关闭助手";
+    [backdrop addTarget:self action:@selector(closePanel) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:backdrop];
+
+    SFXMenu *root = [[SFXMenu alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    self.pages = [NSMutableArray array];
+
+    UIView *cardShadow = [UIView new];
+    self.cardShadow = cardShadow;
+    cardShadow.translatesAutoresizingMaskIntoConstraints = NO;
+    cardShadow.userInteractionEnabled = NO;
+    cardShadow.backgroundColor = PanelColor();
+    cardShadow.layer.cornerRadius = 22;
+    cardShadow.layer.cornerCurve = kCACornerCurveContinuous;
+    cardShadow.layer.shadowColor = UIColor.blackColor.CGColor;
+    cardShadow.layer.shadowOpacity = 0.24;
+    cardShadow.layer.shadowRadius = 26;
+    cardShadow.layer.shadowOffset = CGSizeMake(0, 10);
+    [self.view addSubview:cardShadow];
+
+    UIView *card = [UIView new];
+    self.card = card;
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    card.layer.cornerRadius = 22;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.layer.borderWidth = 0.5;
+    card.layer.borderColor = [SFXPalette(0xdce0e6, 0x2f343f) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+    card.clipsToBounds = YES;
+    card.backgroundColor = PanelColor();
+    [self.view addSubview:card];
+
+    UILabel *heading = [UILabel new];
+    self.heading = heading;
+    heading.translatesAutoresizingMaskIntoConstraints = NO;
+    heading.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleHeadline]
+                    scaledFontForFont:[UIFont systemFontOfSize:18 weight:UIFontWeightSemibold] maximumPointSize:24];
+    heading.adjustsFontForContentSizeCategory = YES;
+    heading.textColor = UIColor.labelColor;
+    heading.textAlignment = NSTextAlignmentCenter;
+    heading.accessibilityTraits = UIAccessibilityTraitHeader;
+    heading.adjustsFontSizeToFitWidth = YES;
+    heading.minimumScaleFactor = 0.78;
+    [card addSubview:heading];
+
+    UIButton *back = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.back = back;
+    back.translatesAutoresizingMaskIntoConstraints = NO;
+    back.accessibilityLabel = @"返回";
+    back.tintColor = UIColor.labelColor;
+    [back setImage:[UIImage systemImageNamed:@"chevron.backward" withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightSemibold]]
+        forState:UIControlStateNormal];
+    [back addTarget:self action:@selector(goBack) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:back];
+    back.hidden = YES;
+
+    UIView *brand = [UIView new];
+    self.brand = brand;
+    brand.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:brand];
+    UILabel *wordmark = [UILabel new];
+    wordmark.translatesAutoresizingMaskIntoConstraints = NO;
+    NSMutableAttributedString *name = [[NSMutableAttributedString alloc] initWithString:@"Soul Tweak ✦"
+        attributes:@{NSFontAttributeName:[UIFont systemFontOfSize:22 weight:UIFontWeightBold],
+                     NSForegroundColorAttributeName:UIColor.labelColor,
+                     NSKernAttributeName:@(-0.4)}];
+    [name addAttribute:NSForegroundColorAttributeName value:AccentColor() range:NSMakeRange(5, 7)];
+    [name addAttributes:@{NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightBold],
+                          NSBaselineOffsetAttributeName:@4} range:NSMakeRange(11, 1)];
+    wordmark.attributedText = name;
+    wordmark.minimumScaleFactor = 0.8;
+    wordmark.adjustsFontSizeToFitWidth = YES;
+    [brand addSubview:wordmark];
+
+    UIButton *help = [UIButton buttonWithType:UIButtonTypeSystem];
+    help.translatesAutoresizingMaskIntoConstraints = NO;
+    help.accessibilityLabel = @"使用说明";
+    help.tintColor = UIColor.secondaryLabelColor;
+    help.backgroundColor = TrackColor();
+    help.layer.cornerRadius = 16;
+    [help setImage:[UIImage systemImageNamed:@"questionmark" withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:13 weight:UIImageSymbolWeightSemibold]]
+          forState:UIControlStateNormal];
+    [help addTarget:self action:@selector(showHelp) forControlEvents:UIControlEventTouchUpInside];
+    [brand addSubview:help];
+
+    UIView *bar = [UIView new];
+    self.categoryBar = bar;
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:bar];
+    UIStackView *tabs = [UIStackView new];
+    self.tabs = tabs;
+    tabs.translatesAutoresizingMaskIntoConstraints = NO;
+    tabs.distribution = UIStackViewDistributionFillEqually;
+    tabs.spacing = 2;
+    tabs.backgroundColor = TrackColor();
+    tabs.layer.cornerRadius = 29;
+    tabs.layer.cornerCurve = kCACornerCurveContinuous;
+    tabs.layoutMarginsRelativeArrangement = YES;
+    tabs.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(4, 4, 4, 4);
+    [bar addSubview:tabs];
+
+    UIButton *find = [UIButton buttonWithType:UIButtonTypeSystem];
+    self.findButton = find;
+    find.translatesAutoresizingMaskIntoConstraints = NO;
+    find.tintColor = UIColor.secondaryLabelColor;
+    find.backgroundColor = TrackColor();
+    find.layer.cornerRadius = 25;
+    find.accessibilityLabel = @"搜索全部功能";
+    [find setImage:[UIImage systemImageNamed:@"magnifyingglass" withConfiguration:
+        [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightMedium]]
+          forState:UIControlStateNormal];
+    [find addTarget:self action:@selector(toggleSearch) forControlEvents:UIControlEventTouchUpInside];
+    [bar addSubview:find];
+
+    [root loadViewIfNeeded];
+    root.search.translatesAutoresizingMaskIntoConstraints = NO;
+    root.search.hidden = YES;
+    [bar addSubview:root.search];
+
+    UIView *footerBar = [UIView new];
+    footerBar.translatesAutoresizingMaskIntoConstraints = NO;
+    footerBar.backgroundColor = PanelColor();
+    [card addSubview:footerBar];
+    UIView *footerLine = [UIView new];
+    footerLine.translatesAutoresizingMaskIntoConstraints = NO;
+    footerLine.backgroundColor = DividerColor();
+    [footerBar addSubview:footerLine];
+
+    UIButton *done = [UIButton buttonWithType:UIButtonTypeSystem];
+    done.translatesAutoresizingMaskIntoConstraints = NO;
+    done.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    [done setTitle:@"完成" forState:UIControlStateNormal];
+    [done setTitleColor:AccentColor() forState:UIControlStateNormal];
+    done.backgroundColor = AccentSoftColor();
+    done.layer.cornerRadius = 17;
+    done.layer.cornerCurve = kCACornerCurveContinuous;
+    [done addTarget:self action:@selector(closePanel) forControlEvents:UIControlEventTouchUpInside];
+    [footerBar addSubview:done];
+
+    UIView *body = [UIView new];
+    self.body = body;
+    body.translatesAutoresizingMaskIntoConstraints = NO;
+    body.clipsToBounds = YES;
+    [card addSubview:body];
+
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    UILayoutGuide *space = [UILayoutGuide new];
+    [self.view addLayoutGuide:space];
+    NSLayoutConstraint *height = [card.heightAnchor constraintEqualToAnchor:self.view.heightAnchor multiplier:0.82];
+    height.priority = UILayoutPriorityDefaultHigh;
+    self.bodyTop = [body.topAnchor constraintEqualToAnchor:card.topAnchor constant:128];
+    [NSLayoutConstraint activateConstraints:@[
+        [cardShadow.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [cardShadow.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [cardShadow.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [cardShadow.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+        [heading.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [heading.heightAnchor constraintEqualToConstant:64],
+        [heading.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:52],
+        [heading.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-52],
+        [back.centerYAnchor constraintEqualToAnchor:heading.centerYAnchor],
+        [back.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:4],
+        [back.widthAnchor constraintEqualToConstant:48],
+        [back.heightAnchor constraintEqualToConstant:48],
+        [brand.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:18],
+        [brand.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [brand.topAnchor constraintEqualToAnchor:card.topAnchor],
+        [brand.heightAnchor constraintEqualToConstant:62],
+        [wordmark.leadingAnchor constraintEqualToAnchor:brand.leadingAnchor],
+        [wordmark.centerYAnchor constraintEqualToAnchor:brand.centerYAnchor constant:2],
+        [wordmark.trailingAnchor constraintLessThanOrEqualToAnchor:help.leadingAnchor constant:-12],
+        [help.trailingAnchor constraintEqualToAnchor:brand.trailingAnchor],
+        [help.centerYAnchor constraintEqualToAnchor:wordmark.centerYAnchor],
+        [help.heightAnchor constraintEqualToConstant:32],
+        [help.widthAnchor constraintEqualToConstant:32],
+        [bar.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:14],
+        [bar.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-14],
+        [bar.heightAnchor constraintEqualToConstant:58],
+        [bar.bottomAnchor constraintEqualToAnchor:body.topAnchor constant:-6],
+        [tabs.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
+        [tabs.trailingAnchor constraintEqualToAnchor:find.leadingAnchor constant:-10],
+        [tabs.topAnchor constraintEqualToAnchor:bar.topAnchor],
+        [tabs.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],
+        [find.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor],
+        [find.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [find.widthAnchor constraintEqualToConstant:50],
+        [find.heightAnchor constraintEqualToConstant:50],
+        [root.search.leadingAnchor constraintEqualToAnchor:tabs.leadingAnchor],
+        [root.search.trailingAnchor constraintEqualToAnchor:tabs.trailingAnchor],
+        [root.search.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [footerBar.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [footerBar.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [footerBar.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
+        [footerBar.heightAnchor constraintEqualToConstant:54],
+        [footerLine.topAnchor constraintEqualToAnchor:footerBar.topAnchor],
+        [footerLine.leadingAnchor constraintEqualToAnchor:footerBar.leadingAnchor],
+        [footerLine.trailingAnchor constraintEqualToAnchor:footerBar.trailingAnchor],
+        [footerLine.heightAnchor constraintEqualToConstant:0.5],
+        [done.centerYAnchor constraintEqualToAnchor:footerBar.centerYAnchor],
+        [done.trailingAnchor constraintEqualToAnchor:footerBar.trailingAnchor constant:-16],
+        [done.heightAnchor constraintEqualToConstant:34],
+        [done.widthAnchor constraintEqualToConstant:72],
+        self.bodyTop,
+        [body.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
+        [body.trailingAnchor constraintEqualToAnchor:card.trailingAnchor],
+        [body.bottomAnchor constraintEqualToAnchor:footerBar.topAnchor],
+        [space.topAnchor constraintEqualToAnchor:safe.topAnchor],
+        [space.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
+        [space.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
+        [space.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
+        [card.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:11],
+        [card.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-11],
+        [card.centerYAnchor constraintEqualToAnchor:space.centerYAnchor],
+        [card.heightAnchor constraintLessThanOrEqualToConstant:840],
+        [card.heightAnchor constraintLessThanOrEqualToAnchor:space.heightAnchor constant:-16],
+        height
+    ]];
+    [self showPage:root];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    if (self.didAnimateIn || UIAccessibilityIsReduceMotionEnabled()) return;
+    self.didAnimateIn = YES;
+    CGAffineTransform start = CGAffineTransformMakeScale(0.95, 0.95);
+    self.card.transform = start;
+    self.cardShadow.transform = start;
+    self.card.alpha = 0;
+    self.cardShadow.alpha = 0;
+    [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.92 initialSpringVelocity:0.2
+                        options:UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.card.transform = CGAffineTransformIdentity;
+        self.cardShadow.transform = CGAffineTransformIdentity;
+        self.card.alpha = 1;
+        self.cardShadow.alpha = 1;
+    } completion:nil];
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previous {
+    [super traitCollectionDidChange:previous];
+    self.card.layer.borderColor = [SFXPalette(0xdce0e6, 0x2f343f) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (!self.bodyTop || self.categoryBar.hidden) return;
+    BOOL compact = self.body.superview.bounds.size.height < 320;
+    self.brand.hidden = compact;
+    CGFloat top = compact ? 70 : 128;
+    if (self.bodyTop.constant != top) self.bodyTop.constant = top;
+}
+
+- (void)showHelp {
+    UIAlertController *info = [UIAlertController alertControllerWithTitle:@"Soul Tweak"
+        message:@"轻点分类切换功能，点放大镜搜索全部设置，所有开关会自动保存。点窗外或「完成」关闭面板。\n\n入口方式：\n1. 主界面长按底部「自己 / 我」标签\n2. 在 SOUL 设置页点击右下角星芒悬浮球（可拖动贴边）"
+        preferredStyle:UIAlertControllerStyleAlert];
+    [info addAction:[UIAlertAction actionWithTitle:@"知道了" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:info animated:YES completion:nil];
+}
+
+- (void)toggleSearch {
+    if (![self.pages.lastObject isKindOfClass:SFXMenu.class]) return;
+    SFXMenu *menu = (SFXMenu *)self.pages.lastObject;
+    BOOL opening = menu.search.hidden;
+    self.tabs.hidden = opening;
+    menu.search.hidden = !opening;
+    self.findButton.accessibilityLabel = opening ? @"退出搜索" : @"搜索全部功能";
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightMedium];
+    [self.findButton setImage:[UIImage systemImageNamed:opening ? @"xmark" : @"magnifyingglass" withConfiguration:cfg]
+                     forState:UIControlStateNormal];
+    if (opening) {
+        [menu.search becomeFirstResponder];
+    } else {
+        [menu.search resignFirstResponder];
+        menu.search.text = @"";
+        [menu refreshMenu];
+    }
+    [menu.tableView setContentOffset:CGPointZero animated:NO];
+}
+
+- (void)showPage:(UITableViewController *)page {
+    if (!page || self.isBeingDismissed) return;
+    UITableViewController *old = self.pages.lastObject;
+    BOOL goingBack = [self.pages containsObject:page];
+    if (old == page) return;
+    if (old) {
+        [old.view endEditing:YES];
+        [old willMoveToParentViewController:nil];
+        [old.view removeFromSuperview];
+        [old removeFromParentViewController];
+    }
+    if (goingBack) [self.pages removeLastObject];
+    else [self.pages addObject:page];
+
+    [self addChildViewController:page];
+    [self.view layoutIfNeeded];
+    page.view.frame = self.body.bounds;
+    page.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self.body addSubview:page.view];
+    [page didMoveToParentViewController:self];
+    [page.tableView reloadData];
+    self.back.hidden = self.pages.count == 1;
+
+    SFXMenu *menu = [page isKindOfClass:SFXMenu.class] ? (SFXMenu *)page : nil;
+    self.categoryBar.hidden = (menu == nil);
+    self.heading.hidden = (menu != nil);
+    self.heading.text = menu ? nil : page.title;
+    page.tableView.backgroundColor = PanelColor();
+    self.bodyTop.constant = menu ? 128 : 64;
+    self.brand.hidden = !menu;
+    [self.view setNeedsLayout];
+    if (menu) [self buildTabs:menu];
+    if (old && !UIAccessibilityIsReduceMotionEnabled()) {
+        self.body.alpha = 0.55;
+        [UIView animateWithDuration:0.18 animations:^{ self.body.alpha = 1; }];
+    }
+}
+
+- (void)goBack {
+    NSUInteger count = self.pages.count;
+    if (count > 1) [self showPage:self.pages[count - 2]];
+}
+
+- (void)buildTabs:(SFXMenu *)menu {
+    for (UIButton *button in self.buttons) [button removeFromSuperview];
+    NSMutableArray *buttons = [NSMutableArray array];
+    for (SFXGroup *group in menu.groups) {
+        UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
+        config.imagePlacement = NSDirectionalRectEdgeTop;
+        config.imagePadding = 3.5;
+        config.contentInsets = NSDirectionalEdgeInsetsMake(3, 0, 3, 0);
+        config.image = [UIImage systemImageNamed:group.symbol withConfiguration:
+                        [UIImageSymbolConfiguration configurationWithPointSize:18 weight:UIImageSymbolWeightMedium]];
+        config.attributedTitle = [[NSAttributedString alloc] initWithString:group.title attributes:@{
+            NSFontAttributeName: [UIFont systemFontOfSize:10 weight:UIFontWeightMedium]
+        }];
+        UIButton *button = [UIButton buttonWithConfiguration:config primaryAction:nil];
+        button.tag = buttons.count;
+        button.accessibilityLabel = group.title;
+        button.titleLabel.adjustsFontSizeToFitWidth = YES;
+        button.titleLabel.minimumScaleFactor = 0.8;
+        button.layer.cornerRadius = 25;
+        button.layer.cornerCurve = kCACornerCurveContinuous;
+        button.layer.shadowColor = UIColor.blackColor.CGColor;
+        button.layer.shadowOffset = CGSizeMake(0, 1.5);
+        button.layer.shadowRadius = 4;
+        [button addTarget:self action:@selector(selectTab:) forControlEvents:UIControlEventTouchUpInside];
+        [self.tabs addArrangedSubview:button];
+        [buttons addObject:button];
+    }
+    self.buttons = buttons;
+    [self highlightTab:menu];
+}
+
+- (void)highlightTab:(SFXMenu *)menu {
+    for (UIButton *button in self.buttons) {
+        SFXGroup *group = menu.groups[button.tag];
+        BOOL active = group == menu.detail;
+        button.backgroundColor = active ? SFXPalette(0xffffff, 0x343a46) : UIColor.clearColor;
+        button.layer.shadowOpacity = active ? 0.08 : 0.0;
+        UIButtonConfiguration *config = button.configuration;
+        config.baseForegroundColor = active ? AccentColor() : UIColor.secondaryLabelColor;
+        config.attributedTitle = [[NSAttributedString alloc] initWithString:group.title attributes:@{
+            NSFontAttributeName: [UIFont systemFontOfSize:10 weight:active ? UIFontWeightSemibold : UIFontWeightMedium]
+        }];
+        config.imageColorTransformer = ^UIColor *(UIColor *input) {
+            return active ? AccentColor() : UIColor.secondaryLabelColor;
+        };
+        button.configuration = config;
+        button.accessibilityTraits = UIAccessibilityTraitButton | (active ? UIAccessibilityTraitSelected : 0);
+    }
+}
+
+- (void)selectTab:(UIButton *)sender {
+    if (![self.pages.lastObject isKindOfClass:SFXMenu.class]) return;
+    SFXMenu *menu = (SFXMenu *)self.pages.lastObject;
+    if (!menu.detail || sender.tag >= (NSInteger)menu.groups.count) return;
+    [menu.search resignFirstResponder];
+    menu.search.text = @"";
+    menu.detail = menu.groups[sender.tag];
+    UISelectionFeedbackGenerator *fb = [UISelectionFeedbackGenerator new];
+    [fb selectionChanged];
+    [menu refreshMenu];
+    [menu.tableView setContentOffset:CGPointMake(0, -menu.tableView.adjustedContentInset.top) animated:NO];
+    if (UIAccessibilityIsReduceMotionEnabled()) {
+        [self highlightTab:menu];
+    } else {
+        [UIView animateWithDuration:0.18 animations:^{ [self highlightTab:menu]; }];
+    }
+}
+
+- (void)closePanel {
+    if (self.isBeingDismissed) return;
+    [self.view endEditing:YES];
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (BOOL)accessibilityPerformEscape {
+    [self closePanel];
+    return YES;
 }
 @end
 
 static void PresentSettings(UIViewController *vc) {
-    if (!vc.view.window || vc.presentedViewController || vc.isBeingDismissed) return;
-    SFXMenu *root = [[SFXMenu alloc] initWithStyle:UITableViewStyleInsetGrouped];
-    UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:root];
-    nav.modalPresentationStyle = UIModalPresentationPageSheet;
-    nav.overrideUserInterfaceStyle = SoulAppDark() ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
-    nav.navigationBar.prefersLargeTitles = YES;
-    nav.view.tintColor = UIColor.systemIndigoColor;
-    nav.sheetPresentationController.prefersGrabberVisible = YES;
-    nav.sheetPresentationController.preferredCornerRadius = 26;
-    [vc presentViewController:nav animated:YES completion:nil];
+    if (!vc || !vc.view.window || vc.presentedViewController || vc.isBeingDismissed) return;
+    if ([vc isKindOfClass:SFXSettingsOverlay.class]) return;
+    SFXSettingsOverlay *overlay = [SFXSettingsOverlay new];
+    overlay.overrideUserInterfaceStyle = SoulAppDark() ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
+    overlay.modalPresentationStyle = UIModalPresentationOverFullScreen;
+    overlay.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
+    [vc presentViewController:overlay animated:YES completion:nil];
 }
 
-#pragma mark - 右上角入口图标（与导航栏标题垂直对齐）
-
-static const void *kSoulEntryInstalledKey = &kSoulEntryInstalledKey;
-
-static UILabel *SoulFindWidestLabel(UIView *root, UILabel *best) {
-    if ([root isKindOfClass:[UILabel class]]) {
-        UILabel *l = (UILabel *)root;
-        if (l.text.length && !l.hidden && l.alpha > 0.05 && CGRectGetWidth(l.bounds) > 30) {
-            if (!best || CGRectGetWidth(l.bounds) > CGRectGetWidth(best.bounds)) best = l;
-        }
+void SoulPresentSettings(UIViewController *vc) {
+    UIViewController *target = vc ?: SoulTopViewController();
+    while (target.presentedViewController && !target.presentedViewController.isBeingDismissed) {
+        target = target.presentedViewController;
     }
-    for (UIView *s in root.subviews) best = SoulFindWidestLabel(s, best);
-    return best;
+    PresentSettings(target);
+}
+
+#pragma mark - 主界面底部「我」标签长按入口
+
+static char tabLongPressHelperKey;
+
+@interface SFXTabBarLongPressHelper : NSObject <UIGestureRecognizerDelegate>
+@property (weak) UITabBarController *tabController;
+@property (weak) UILongPressGestureRecognizer *gesture;
+@end
+
+@implementation SFXTabBarLongPressHelper
+- (void)handleLongPress:(UILongPressGestureRecognizer *)gr {
+    if (gr.state != UIGestureRecognizerStateBegan) return;
+    UITabBar *bar = self.tabController.tabBar;
+    if (!bar || bar.hidden || bar.bounds.size.width < 40) return;
+    NSInteger count = (NSInteger)bar.items.count;
+    if (count < 4) count = 5;
+    CGPoint pt = [gr locationInView:bar];
+    CGFloat minX = bar.bounds.size.width * ((CGFloat)(count - 1) / (CGFloat)count);
+    if (pt.x < minX || pt.y < 0 || pt.y > bar.bounds.size.height) return;
+    UIImpactFeedbackGenerator *haptic = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+    [haptic impactOccurred];
+    SoulPresentSettings(self.tabController);
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    return YES;
+}
+@end
+
+void SoulInstallTabLongPress(UITabBarController *tabVC) {
+    if (!tabVC || ![tabVC isKindOfClass:UITabBarController.class]) return;
+    UITabBar *bar = tabVC.tabBar;
+    if (!bar) return;
+    SFXTabBarLongPressHelper *helper = objc_getAssociatedObject(bar, &tabLongPressHelperKey);
+    if (helper && helper.gesture.view == bar) {
+        helper.tabController = tabVC;
+        return;
+    }
+    helper = [SFXTabBarLongPressHelper new];
+    helper.tabController = tabVC;
+    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:helper action:@selector(handleLongPress:)];
+    lp.minimumPressDuration = 0.45;
+    lp.cancelsTouchesInView = NO;
+    lp.delegate = helper;
+    helper.gesture = lp;
+    [bar addGestureRecognizer:lp];
+    objc_setAssociatedObject(bar, &tabLongPressHelperKey, helper, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+#pragma mark - 设置页悬浮入口
+
+static char entryKey;
+
+// Keep the hit area limited to the button. The web page receives all other touches.
+@interface SFXFloatingEntry : UIButton
+@property (weak) UIViewController *owner;
+@property (strong) NSLayoutConstraint *horizontal;
+@property (strong) NSLayoutConstraint *vertical;
+@property CGPoint dragOrigin;
+@end
+
+@implementation SFXFloatingEntry
+- (void)openMenu {
+    PresentSettings(self.owner);
+}
+
+- (void)pressDown {
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+    [UIView animateWithDuration:0.12 delay:0 options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.transform = CGAffineTransformMakeScale(0.90, 0.90);
+    } completion:nil];
+}
+
+- (void)pressUp {
+    if (UIAccessibilityIsReduceMotionEnabled()) { self.transform = CGAffineTransformIdentity; return; }
+    [UIView animateWithDuration:0.28 delay:0 usingSpringWithDamping:0.72 initialSpringVelocity:0.3
+                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
+        self.transform = CGAffineTransformIdentity;
+    } completion:nil];
+}
+
+- (void)moveEntry:(UIPanGestureRecognizer *)pan {
+    UIView *host = self.superview;
+    CGRect safe = host.safeAreaLayoutGuide.layoutFrame;
+    if (pan.state == UIGestureRecognizerStateBegan) {
+        self.dragOrigin = self.center;
+        [self pressDown];
+    }
+    CGPoint offset = [pan translationInView:host];
+    CGFloat left = CGRectGetMinX(safe) + 36;
+    CGFloat right = MAX(left, CGRectGetMaxX(safe) - 36);
+    CGFloat top = CGRectGetMinY(safe) + 76;
+    CGFloat bottom = MAX(top, CGRectGetMaxY(safe) - 36);
+    CGFloat x = MIN(right, MAX(left, self.dragOrigin.x + offset.x));
+    CGFloat y = MIN(bottom, MAX(top, self.dragOrigin.y + offset.y));
+    BOOL ended = pan.state == UIGestureRecognizerStateEnded || pan.state == UIGestureRecognizerStateCancelled;
+    if (ended) {
+        x = x < CGRectGetMidX(safe) ? left : right;
+        [self pressUp];
+    }
+    self.horizontal.constant = x - CGRectGetMaxX(safe);
+    self.vertical.constant = y - CGRectGetMaxY(safe);
+    if (ended && !UIAccessibilityIsReduceMotionEnabled()) {
+        [UIView animateWithDuration:0.38 delay:0 usingSpringWithDamping:0.82 initialSpringVelocity:0.4
+                            options:UIViewAnimationOptionBeginFromCurrentState animations:^{
+            [host layoutIfNeeded];
+        } completion:nil];
+    } else {
+        [host layoutIfNeeded];
+    }
+}
+@end
+
+void SoulRemoveEntry(UIViewController *vc) {
+    SFXFloatingEntry *button = objc_getAssociatedObject(vc, &entryKey);
+    [button removeFromSuperview];
+    objc_setAssociatedObject(vc, &entryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 void SoulInstallEntry(UIViewController *vc) {
     if (!vc) return;
-    UIButton *existing = objc_getAssociatedObject(vc, kSoulEntryInstalledKey);
-    if (existing.superview && [existing isDescendantOfView:vc.view]) {
-        [existing.superview bringSubviewToFront:existing];
+    UIView *host = vc.view;
+    SFXFloatingEntry *button = objc_getAssociatedObject(vc, &entryKey);
+    if (button.superview == host) {
+        [host bringSubviewToFront:button];
         return;
     }
-    [existing removeFromSuperview];
+    [button removeFromSuperview];
+    button = [[SFXFloatingEntry alloc] initWithFrame:CGRectZero];
+    button.owner = vc;
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [button setImage:Orbit(46) forState:UIControlStateNormal];
+    button.accessibilityLabel = @"SOUL 助手";
+    button.accessibilityHint = @"轻点打开，拖动可调整位置";
+    button.layer.shadowColor = [UIColor colorWithRed:0.12 green:0.30 blue:0.55 alpha:1].CGColor;
+    button.layer.shadowOffset = CGSizeMake(0, 4);
+    button.layer.shadowRadius = 10;
+    button.layer.shadowOpacity = 0.28;
+    [button addTarget:button action:@selector(pressDown) forControlEvents:UIControlEventTouchDown];
+    [button addTarget:button action:@selector(pressUp) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    [button addTarget:button action:@selector(openMenu) forControlEvents:UIControlEventTouchUpInside];
+    UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc] initWithTarget:button action:@selector(moveEntry:)];
+    pan.cancelsTouchesInView = YES;
+    [button addGestureRecognizer:pan];
+    [host addSubview:button];
+    objc_setAssociatedObject(vc, &entryKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 
-    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
-    btn.translatesAutoresizingMaskIntoConstraints = NO;
-    [btn setImage:Orbit(34) forState:UIControlStateNormal];
-    btn.accessibilityLabel = @"SOUL 助手";
-    __weak UIViewController *weakVC = vc;
-    [btn addAction:[UIAction actionWithHandler:^(UIAction *action) {
-        PresentSettings(weakVC);
-    }] forControlEvents:UIControlEventTouchUpInside];
-
-    UIView *nav = nil;
-    SEL navSel = NSSelectorFromString(@"navView");
-    if ([vc respondsToSelector:navSel]) {
-        id v = ((id (*)(id, SEL))objc_msgSend)(vc, navSel);
-        if ([v isKindOfClass:[UIView class]] && [v isDescendantOfView:vc.view]) nav = v;
-    }
-
-    UIView *host = nav ?: vc.view;
-    [host addSubview:btn];
-    objc_setAssociatedObject(vc, kSoulEntryInstalledKey, btn, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-
-    UILabel *titleLabel = nav ? SoulFindWidestLabel(nav, nil) : nil;
-
-    NSMutableArray *cs = [NSMutableArray array];
-    [cs addObject:[btn.widthAnchor constraintEqualToConstant:44]];
-    [cs addObject:[btn.heightAnchor constraintEqualToConstant:44]];
-    [cs addObject:[btn.trailingAnchor constraintEqualToAnchor:host.trailingAnchor constant:-7]];
-    if (titleLabel) {
-        [cs addObject:[btn.centerYAnchor constraintEqualToAnchor:titleLabel.centerYAnchor]];
-    } else if (nav) {
-        [cs addObject:[btn.bottomAnchor constraintEqualToAnchor:nav.bottomAnchor]];
-    } else {
-        [cs addObject:[btn.centerYAnchor constraintEqualToAnchor:vc.view.safeAreaLayoutGuide.topAnchor constant:22]];
-    }
-    [NSLayoutConstraint activateConstraints:cs];
+    UILayoutGuide *safe = host.safeAreaLayoutGuide;
+    button.horizontal = [button.centerXAnchor constraintEqualToAnchor:safe.rightAnchor constant:-36];
+    button.vertical = [button.centerYAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-108];
+    button.horizontal.priority = UILayoutPriorityDefaultHigh;
+    button.vertical.priority = UILayoutPriorityDefaultHigh;
+    [NSLayoutConstraint activateConstraints:@[
+        [button.widthAnchor constraintEqualToConstant:48],
+        [button.heightAnchor constraintEqualToConstant:48],
+        [button.centerXAnchor constraintGreaterThanOrEqualToAnchor:safe.leftAnchor constant:36],
+        [button.centerXAnchor constraintLessThanOrEqualToAnchor:safe.rightAnchor constant:-36],
+        [button.centerYAnchor constraintGreaterThanOrEqualToAnchor:safe.topAnchor constant:76],
+        [button.centerYAnchor constraintLessThanOrEqualToAnchor:safe.bottomAnchor constant:-36],
+        button.horizontal, button.vertical
+    ]];
 }
