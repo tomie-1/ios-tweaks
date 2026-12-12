@@ -34,3 +34,17 @@ void SoulSaveSwitch(NSString *key, BOOL on);
 
 // Serialize debug output with changes to the logging preference.
 NSObject *SoulLogMonitor(void);
+
+typedef NS_ENUM(NSInteger, SoulTimeScopeMode) {
+    SoulTimeScopeBarOnly = 0,
+    SoulTimeScopeCompact = 1,
+    SoulTimeScopeFull = 2,
+};
+
+extern NSString * const kFxMessageTime;
+NSInteger SoulTimeStyle(void);
+void SoulSetTimeStyle(NSInteger style);
+SoulTimeScopeMode SoulTimeScope(void);
+void SoulSetTimeScope(SoulTimeScopeMode scope);
+BOOL SoulHideNativeTimeBar(void);
+void SoulSetHideNativeTimeBar(BOOL hide);

@@ -126,11 +126,6 @@ static UIColor *SoulHair(void) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.28];
-    UIControl *background = [[UIControl alloc] initWithFrame:self.view.bounds];
-    background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [background addTarget:self action:@selector(cancelTapped:) forControlEvents:UIControlEventTouchUpInside];
-    [self.view addSubview:background];
-
     UIView *card = [[UIView alloc] init];
     card.translatesAutoresizingMaskIntoConstraints = NO;
     card.backgroundColor = SoulPanelBg();
@@ -145,29 +140,22 @@ static UIColor *SoulHair(void) {
     title.font = [UIFont boldSystemFontOfSize:17];
     title.textAlignment = NSTextAlignmentCenter;
     [card addSubview:title];
-    UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
-    close.translatesAutoresizingMaskIntoConstraints = NO;
-    close.accessibilityLabel = @"取消";
-    [close setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
-    close.tintColor = UIColor.secondaryLabelColor;
-    [close addTarget:self action:@selector(cancelTapped:) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:close];
-
     UIStackView *stack = [[UIStackView alloc] init];
     stack.translatesAutoresizingMaskIntoConstraints = NO;
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 8;
     stack.distribution = UIStackViewDistributionFillEqually;
 
+    UIButton *randomOption = nil;
     UIStackView *line = nil;
     for (NSArray *o in [self options]) {
         UIButton *row = [UIButton buttonWithType:UIButtonTypeCustom];
         row.tag = [o[1] integerValue];
         row.accessibilityLabel = o[0];
         if (row.tag < 0) {
+            randomOption = row;
             [row setTitle:@"  随机" forState:UIControlStateNormal];
             [row setImage:[UIImage systemImageNamed:@"shuffle"] forState:UIControlStateNormal];
-            [stack addArrangedSubview:row];
         } else {
             if ((row.tag - 1) % 3 == 0) {
                 line = [UIStackView new];
@@ -197,6 +185,7 @@ static UIColor *SoulHair(void) {
         [row.heightAnchor constraintEqualToConstant:44].active = YES;
         [_rows addObject:row];
     }
+    if (randomOption) [stack addArrangedSubview:randomOption];
     [card addSubview:stack];
 
     UIButton *sendBtn = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -207,17 +196,25 @@ static UIColor *SoulHair(void) {
     sendBtn.backgroundColor = SoulAccent();
     sendBtn.layer.cornerRadius = 23;
     [sendBtn addTarget:self action:@selector(sendTapped:) forControlEvents:UIControlEventTouchUpInside];
-    [card addSubview:sendBtn];
+    UIButton *cancel = [UIButton buttonWithType:UIButtonTypeSystem];
+    [cancel setTitle:@"取消" forState:UIControlStateNormal];
+    [cancel setTitleColor:SoulText() forState:UIControlStateNormal];
+    cancel.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
+    cancel.backgroundColor = SoulRowBg();
+    cancel.layer.cornerRadius = 23;
+    [cancel addTarget:self action:@selector(cancelTapped:) forControlEvents:UIControlEventTouchUpInside];
+
+    UIStackView *actions = [[UIStackView alloc] initWithArrangedSubviews:@[cancel, sendBtn]];
+    actions.translatesAutoresizingMaskIntoConstraints = NO;
+    actions.spacing = 12;
+    actions.distribution = UIStackViewDistributionFillEqually;
+    [card addSubview:actions];
 
     [NSLayoutConstraint activateConstraints:@[
         [card.centerXAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.centerXAnchor],
         [card.widthAnchor constraintLessThanOrEqualToConstant:420],
         [card.widthAnchor constraintLessThanOrEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor constant:-32],
         [card.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
-        [close.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-6],
-        [close.centerYAnchor constraintEqualToAnchor:title.centerYAnchor],
-        [close.widthAnchor constraintEqualToConstant:44],
-        [close.heightAnchor constraintEqualToConstant:44],
 
         [title.topAnchor constraintEqualToAnchor:card.topAnchor constant:18],
         [title.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
@@ -227,11 +224,11 @@ static UIColor *SoulHair(void) {
         [stack.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
         [stack.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
 
-        [sendBtn.topAnchor constraintEqualToAnchor:stack.bottomAnchor constant:14],
-        [sendBtn.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [sendBtn.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
-        [sendBtn.heightAnchor constraintEqualToConstant:46],
-        [sendBtn.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16],
+        [actions.topAnchor constraintEqualToAnchor:stack.bottomAnchor constant:14],
+        [actions.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [actions.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [actions.heightAnchor constraintEqualToConstant:46],
+        [actions.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16],
     ]];
 
     NSLayoutConstraint *width = [card.widthAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.widthAnchor constant:-32];
@@ -259,6 +256,7 @@ static UIColor *SoulHair(void) {
 
 
 - (void)sendTapped:(id)sender {
+    if (!self.onDone) return;
     NSInteger v = _selected;
     SoulLog(@"picker send tap -> %ld", (long)v);
     void (^done)(NSInteger) = self.onDone;
@@ -267,6 +265,7 @@ static UIColor *SoulHair(void) {
 }
 
 - (void)cancelTapped:(id)sender {
+    if (!self.onDone) return;
     SoulLog(@"picker cancel");
     void (^done)(NSInteger) = self.onDone;
     self.onDone = nil;
