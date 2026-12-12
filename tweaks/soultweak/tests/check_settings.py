@@ -80,6 +80,10 @@ assert "SFXTimeFrame(" in time_code and "CGRect slots[]" not in time_code
 assert "HH:mm:ss" in time_code and "yyyy-MM-dd HH:mm" in time_code and "yyyy-MM-dd HH:mm:ss" in time_code
 assert "SOChatTimeTableViewCell" in main and "ProcessTimeBarLayouts" in main and "TimeBarAwareCellHeight" in main
 assert "SoulHideNativeTimeBar" in read("UI/Tools.m")
+assert "SoulInstallSnapUnlockHooks" in main and "NSURLSession" not in main
+snap_code = read("Features/SnapUnlock.m")
+assert "SOSnapshotCountdownView" in snap_code and "videoPlayerCurrentDidPlayCompleted:" in snap_code
+assert "UISaveVideoAtPathToSavedPhotosAlbum" in snap_code and "UIImageWriteToSavedPhotosAlbum" in snap_code
 assert "SoulDef(kFxOwnRecall)" in read("SoulTweak.m")
 assert [row for row in rows if "日志" in row[0] or "log" in keys[row[1]]] == [
     ("调试日志", "kFxDebugLog")

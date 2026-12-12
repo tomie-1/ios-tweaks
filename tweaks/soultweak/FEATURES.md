@@ -32,7 +32,7 @@
 |图片与视频无水印保存|save_nowm|关|wm|图像和视频共用开关，独立于分享|
 |分享选项|share_home|关|share|主页和帖子共用部分分享组件，页面覆盖待验证|
 |放宽选择数量|picker_free|关|picker|检查系统选择器和取消操作|
-|阅后即焚多次查看|snap_unlock|关|snap / net|依赖多个模块，检查关闭后原生浏览流程|
+|阅后即焚多次查看|snap_unlock|关|snap / Features/SnapUnlock.m|已拆分独立模块并移除全局 NSURLSession Hook；源头拦截倒计时归零、视频播完（改循环重播）、退页及切后台焚毁，并支持右下角保存原图与原视频|
 
 ## 广告
 
