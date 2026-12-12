@@ -7,7 +7,19 @@ on:
       - "tweaks/**"
       - "scripts/**"
       - ".github/workflows/build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tweaks/**"
+      - "scripts/**"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
+    inputs:
+      tweak:
+        description: "可选：仅构建指定插件目录名（留空则全量构建）"
+        required: false
+        default: ""
+        type: string
   workflow_call:
 
 permissions:
@@ -31,9 +43,10 @@ jobs:
         name: Plan changed tweaks
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-          SHA: ${{ github.sha }}
+          BEFORE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           REF: ${{ github.ref }}
+          INPUT_TWEAK: ${{ github.event_name == 'workflow_dispatch' && inputs.tweak || '' }}
         run: |
           set -euo pipefail
 
@@ -41,9 +54,18 @@ jobs:
 
           full=false
           reason=""
-          if [ "$EVENT" != "push" ]; then
+          changed=""
+
+          if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$INPUT_TWEAK" ]; then
+            if ! printf '%s\n' "$all" | grep -qxF -- "$INPUT_TWEAK"; then
+              echo "unknown tweak: $INPUT_TWEAK" >&2
+              exit 1
+            fi
+            changed="$INPUT_TWEAK"
+            reason="manual tweak=$INPUT_TWEAK"
+          elif [ "$EVENT" != "push" ] && [ "$EVENT" != "pull_request" ]; then
             full=true; reason="event=$EVENT"
-          elif [ "$REF" != "refs/heads/main" ]; then
+          elif [ "$EVENT" = "push" ] && [ "$REF" != "refs/heads/main" ]; then
             full=true; reason="ref=$REF"
           elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
             full=true; reason="initial push"
@@ -51,8 +73,7 @@ jobs:
             full=true; reason="base commit missing (force push?)"
           fi
 
-          changed=""
-          if [ "$full" = false ]; then
+          if [ "$full" = false ] && [ -z "$changed" ]; then
             infra=$(git diff --name-only "$BEFORE" "$SHA" -- scripts .github/workflows || true)
             if [ -n "$infra" ]; then
               full=true; reason="build infra changed"
@@ -84,7 +105,7 @@ jobs:
   build:
     needs: discover
     if: needs.discover.outputs.tweaks != '[]'
-    runs-on: macos-14
+    runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
@@ -112,8 +133,9 @@ jobs:
 
   publish:
     needs: [discover, build]
+    # 仅在 main 分支或 tag 构建时发布到 repo 越狱源，避免 PR/功能分支污染正式源；
     # 即使没有新插件要构建，也要跑发布：删除/归档插件时需要从 repo 分支清掉旧包。
-    if: always() && needs.discover.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    if: always() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && needs.discover.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
