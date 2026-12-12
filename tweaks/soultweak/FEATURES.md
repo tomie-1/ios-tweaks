@@ -11,7 +11,7 @@
 |骰子与猜拳|dice_enabled|关|dice|与选择面板联动，检查取消后能否重新弹出|
 |语音自动转文字|auto_voice_text|关|autovoice|私聊已增加模型和消息 ID 核对，需快速滚动验证|
 |消息防撤回|anti_recall|关|recall|群聊已合并为单次注册，grouprecall 仍可单独跳过群聊|
-|超时撤回自己的消息|own_recall|开|ownrecall|不同消息类共用原实现，有崩溃风险，建议先关闭|
+|超时撤回自己的消息|own_recall|关|ownrecall|未配置时关闭。仅允许首个签名相符的消息类，其他类型走原菜单|
 |隐藏挚友邀请|no_close_friend|关|closefriend|检查关闭后原提示正常|
 
 ## 已读与状态
@@ -27,8 +27,8 @@
 
 |功能|键名|默认|注册组或文件|注意事项|
 |---|---|---|---|---|
-|无水印保存与分享|save_nowm|关|wm / share|保存和分享共用开关，需分开检查|
-|放宽主页分享限制|share_home|关|share|与上一项共用注册组，检查两个选项相互独立|
+|图片与视频无水印保存|save_nowm|关|wm|图像和视频共用开关，独立于分享|
+|分享选项|share_home|关|share|主页和帖子共用部分分享组件，页面覆盖待验证|
 |放宽选择数量|picker_free|关|picker|检查系统选择器和取消操作|
 |阅后即焚多次查看|snap_unlock|关|snap / net|依赖多个模块，检查关闭后原生浏览流程|
 

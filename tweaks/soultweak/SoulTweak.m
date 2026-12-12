@@ -1163,12 +1163,12 @@ static void SoulInstallLimitHooksRetry(int n) {
    addMenuItemsWithMsg:cell:recognizer: 里用 [msg timestamp]/1000 与 now 比较。
    做法：在构造菜单期间，把「自己发的」那条消息的 timestamp 临时伪装成当前时间。 */
 static BOOL gOwnRecallFake = NO;
-static __unsafe_unretained id gOwnRecallFakeMsg = nil;
-static NSMutableSet *gOwnRecallHookedClasses = nil;
+static id gOwnRecallFakeMsg = nil;
+static Class gTimestampOwner = Nil;
 
 static long long (*gOrigMsgTimestamp)(id, SEL);
 static long long SoulHookMsgTimestamp(id self, SEL _cmd) {
-    if (gOwnRecallFake && self == gOwnRecallFakeMsg) {
+    if (NSThread.isMainThread && gOwnRecallFake && self == gOwnRecallFakeMsg) {
         return (long long)([[NSDate date] timeIntervalSince1970] * 1000.0);
     }
     return gOrigMsgTimestamp ? gOrigMsgTimestamp(self, _cmd) : 0;
@@ -1176,31 +1176,42 @@ static long long SoulHookMsgTimestamp(id self, SEL _cmd) {
 
 static void (*gOrigMenuAddItems)(id, SEL, id, id, id);
 static void SoulHookMenuAddItems(id self, SEL _cmd, id msg, id cell, id recognizer) {
+    if (!NSThread.isMainThread || !SoulDef(kFxOwnRecall) || gOwnRecallFake ||
+        (gTimestampOwner && object_getClass(msg) != gTimestampOwner)) {
+        if (gOrigMenuAddItems) gOrigMenuAddItems(self, _cmd, msg, cell, recognizer);
+        return;
+    }
     BOOL mine = NO;
     if (msg) {
         SEL fm = NSSelectorFromString(@"fromMine");
         @try { if ([msg respondsToSelector:fm]) mine = ((BOOL (*)(id, SEL))objc_msgSend)(msg, fm); }
         @catch (__unused NSException *e) {}
     }
-    if (!SoulDefOn(kFxOwnRecall, YES)) mine = NO;
     if (mine) {
-        if (!gOwnRecallHookedClasses) gOwnRecallHookedClasses = [NSMutableSet set];
-        Class mc = [msg class];
-        NSString *cn = NSStringFromClass(mc);
-        if (mc && cn && ![gOwnRecallHookedClasses containsObject:cn] &&
-            class_getInstanceMethod(mc, NSSelectorFromString(@"timestamp"))) {
-            SoulInstallMethodHook(mc, NSSelectorFromString(@"timestamp"),
-                                  (IMP)SoulHookMsgTimestamp, (IMP *)&gOrigMsgTimestamp);
-            [gOwnRecallHookedClasses addObject:cn];
-            SoulLog(@"own-recall: timestamp hook installed on %@", cn);
+        // Only one original IMP slot exists. Never overwrite it for another class.
+        if (!gTimestampOwner) {
+            Class mc = object_getClass(msg);
+            SEL ts = NSSelectorFromString(@"timestamp");
+            Method method = class_getInstanceMethod(mc, ts);
+            char type[8] = {0};
+            if (method) method_getReturnType(method, type, sizeof(type));
+            if (type[0] == 'q' && method_getNumberOfArguments(method) == 2 &&
+                method_getImplementation(method) != (IMP)SoulHookMsgTimestamp) {
+                SoulInstallMethodHook(mc, ts, (IMP)SoulHookMsgTimestamp, (IMP *)&gOrigMsgTimestamp);
+                if (gOrigMsgTimestamp) gTimestampOwner = mc;
+            }
         }
-        gOwnRecallFakeMsg = msg;
-        gOwnRecallFake = YES;
-        if (gOrigMenuAddItems) gOrigMenuAddItems(self, _cmd, msg, cell, recognizer);
-        gOwnRecallFake = NO;
-        gOwnRecallFakeMsg = nil;
-        SoulLog(@"own-recall: menu rebuilt with fresh time cls=%@", cn ?: @"?");
-        return;
+        if (gTimestampOwner) {
+            gOwnRecallFakeMsg = msg;
+            gOwnRecallFake = YES;
+            @try {
+                if (gOrigMenuAddItems) gOrigMenuAddItems(self, _cmd, msg, cell, recognizer);
+            } @finally {
+                gOwnRecallFake = NO;
+                gOwnRecallFakeMsg = nil;
+            }
+            return;
+        }
     }
     if (gOrigMenuAddItems) gOrigMenuAddItems(self, _cmd, msg, cell, recognizer);
 }
@@ -1753,12 +1764,21 @@ static id SoulValueForKey(id obj, NSString *key) {
     @catch (__unused NSException *e) { return nil; }
 }
 
+static NSString *SoulVoiceMessageID(id model) {
+    id value = SoulValueForKey(model, @"msgId");
+    if (!value || value == NSNull.null || ![value description].length)
+        value = SoulValueForKey(SoulValueForKey(model, @"message"), @"msgId");
+    return value == NSNull.null ? nil : [value description];
+}
+
 static BOOL SoulVoiceHasText(id model) {
     id voice = SoulValueForKey(model, @"voiceIMModel");
     id word = SoulValueForKey(voice, @"word");
     if ([word isKindOfClass:NSString.class] && [word length]) return YES;
     id text = SoulValueForKey(model, @"audioText");
-    return [text isKindOfClass:NSString.class] && [text length] > 0;
+    if ([text isKindOfClass:NSString.class] && [text length]) return YES;
+    id nested = SoulValueForKey(SoulValueForKey(model, @"message"), @"audioText");
+    return [nested isKindOfClass:NSString.class] && [nested length] > 0;
 }
 
 static void SoulVoiceAutoRemove(NSString *mid) {
@@ -1782,7 +1802,7 @@ static void SoulVoiceAutoRetry(id cell, id layout, NSString *mid, NSInteger atte
         }
         // 异步等待期间 cell 可能已经被复用。仅处理当前仍绑定的消息。
         id current = SoulValueForKey(c, @"model");
-        NSString *currentID = [SoulValueForKey(current, @"msgId") description];
+        NSString *currentID = SoulVoiceMessageID(current);
         if (current != l || ![currentID isEqualToString:mid] || SoulVoiceHasText(current) ||
             !SoulValueForKey(c, @"convertAudioBtnBlock")) {
             SoulVoiceAutoRemove(mid);
@@ -1814,7 +1834,7 @@ static void SoulMaybeAutoVoiceText(id cell, id layout) {
     Class audioCell = objc_getClass("SOChatAudioMessageTableViewCell");
     if (!audioCell || ![cell isKindOfClass:audioCell]) return;
     if (!layout || SoulVoiceHasText(layout)) return;
-    NSString *mid = [SoulValueForKey(layout, @"msgId") description];
+    NSString *mid = SoulVoiceMessageID(layout);
     if (!mid.length) return;
     dispatch_once(&gVoiceAutoOnce, ^{ gVoiceAutoPending = [NSMutableSet set]; });
     @synchronized (gVoiceAutoPending) {

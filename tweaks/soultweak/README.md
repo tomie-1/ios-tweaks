@@ -6,7 +6,7 @@ SOUL 6.17 助手。包名 `com.tomie.soultweak`，注入 `Soul_New`。
 
 打开 SOUL 设置网页，点右上角蓝紫渐变星环按钮进入面板。入口依赖设置页 URL 匹配。
 
-[完整功能清单和验证说明](FEATURES.md)
+[完整功能清单和验证说明](FEATURES.md) · [Android 对照与开发计划](ANDROID_REVIEW.md)
 
 ## 菜单
 
@@ -17,6 +17,8 @@ SOUL 6.17 助手。包名 `com.tomie.soultweak`，注入 `Soul_New`。
 - 诊断页只保留一个调试日志开关，默认关闭，同时控制系统和文件输出。
 
 ## 配置
+
+新安装的功能默认关闭，保留已有的显式偏好。旧版本没有保存超时撤回偏好时，升级后该功能会关闭。
 
 统一放在 App 沙盒 `Library/Preferences/SoulFX/`：
 

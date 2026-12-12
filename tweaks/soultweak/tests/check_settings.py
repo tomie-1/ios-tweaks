@@ -10,19 +10,30 @@ def read(name):
 
 
 menu = read("UI/Menu.m")
-rows = re.findall(r'Option\(@"([^"]+)", (\w+), (YES|NO), @"[^"]+", @"[^"]+"\)', menu)
+rows = re.findall(r'Option\(@"([^"]+)", (\w+), @"[^"]+", @"[^"]+"\)', menu)
 assert len(re.findall(r'Group\(@"', menu)) == 6
 assert 'setImage:Orbit(' in menu
 assert read("SoulTweak.m").count('@"handleRecallMessageWith:"') == 1
-assert "current != l" in read("SoulTweak.m")
+main = read("SoulTweak.m")
+assert "current != l" in main
+assert 'SoulValueForKey(SoulValueForKey(model, @"message"), @"msgId")' in main
+assert main.count("SoulVoiceMessageID(") == 3
+assert "object_getClass(msg) != gTimestampOwner" in main
+assert "gOwnRecallHookedClasses" not in main
+assert "@synchronized (SoulLogMonitor())" in read("Core/Config.m")
+logger = read("Core/Logger.m")
+assert logger.index("@synchronized (SoulLogMonitor())") < logger.index("!SoulDef(kFxDebugLog)") < logger.index("NSLog(")
 keys = dict(re.findall(r'const (\w+)\s*=\s*@"soulfx_([^"]+)"', read("Core/Config.m")))
-assert len(rows) == len({keys[key] for _, key, _ in rows}) == 21
-assert [key for _, key, default in rows if default == "YES"] == ["kFxOwnRecall"]
+assert len(rows) == len({keys[key] for _, key in rows}) == 21
+assert "SoulDef(item.key)" in menu
+assert "SoulDef(kFxOwnRecall)" in read("SoulTweak.m")
 assert [row for row in rows if "日志" in row[0] or "log" in keys[row[1]]] == [
-    ("调试日志", "kFxDebugLog", "NO")
+    ("调试日志", "kFxDebugLog")
 ]
-for title, key, default in rows:
-    value = "开" if default == "YES" else "关"
+review = read("ANDROID_REVIEW.md")
+for title, key in rows:
+    assert review.count(f"\n|{title}|") == 1, title
+    value = "关"
     assert f"|{title}|{keys[key]}|{value}|" in read("FEATURES.md"), title
 
 assert "if (SoulDef(kFxDebugLog)) SoulWriteLog" in read("Core/Logger.h")
