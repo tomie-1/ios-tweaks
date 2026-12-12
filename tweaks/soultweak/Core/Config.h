@@ -30,5 +30,7 @@ extern NSString * const kFxVoiceUnlock;
 
 NSString *SoulFXPath(NSString *name);
 BOOL SoulDef(NSString *key);
-BOOL SoulDefOn(NSString *key, BOOL fallback);
 void SoulSaveSwitch(NSString *key, BOOL on);
+
+// Serialize debug output with changes to the logging preference.
+NSObject *SoulLogMonitor(void);

@@ -127,18 +127,25 @@ BOOL SoulDef(NSString *key) {
     [gSoulCfgLock unlock];
     return v;
 }
-BOOL SoulDefOn(NSString *key, BOOL defValue) {
-    SoulCfgLoad();
-    [gSoulCfgLock lock];
-    id o = gSoulCfg[key];
-    BOOL v = (o == nil) ? defValue : [o boolValue];
-    [gSoulCfgLock unlock];
-    return v;
+NSObject *SoulLogMonitor(void) {
+    static NSObject *monitor;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ monitor = [NSObject new]; });
+    return monitor;
 }
-void SoulSaveSwitch(NSString *key, BOOL on) {
+
+static void SoulStoreSwitch(NSString *key, BOOL on) {
     SoulCfgLoad();
     [gSoulCfgLock lock];
     gSoulCfg[key] = @(on);
     SoulCfgSave();
     [gSoulCfgLock unlock];
+}
+
+void SoulSaveSwitch(NSString *key, BOOL on) {
+    if ([key isEqualToString:kFxDebugLog]) {
+        @synchronized (SoulLogMonitor()) { SoulStoreSwitch(key, on); }
+    } else {
+        SoulStoreSwitch(key, on);
+    }
 }

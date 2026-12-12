@@ -5,7 +5,6 @@
 
 @interface SFXOption : NSObject
 @property (copy) NSString *title, *key, *symbol, *hint;
-@property BOOL initial;
 @end
 @implementation SFXOption
 @end
@@ -18,11 +17,10 @@
 @implementation SFXGroup
 @end
 
-static SFXOption *Option(NSString *title, NSString *key, BOOL initial, NSString *symbol, NSString *hint) {
+static SFXOption *Option(NSString *title, NSString *key, NSString *symbol, NSString *hint) {
     SFXOption *item = [SFXOption new];
     item.title = title;
     item.key = key;
-    item.initial = initial;
     item.symbol = symbol;
     item.hint = hint;
     return item;
@@ -41,43 +39,43 @@ static SFXGroup *Group(NSString *title, NSString *symbol, UIColor *color, NSStri
 static NSArray<SFXGroup *> *Catalog(void) {
     return @[
         Group(@"聊天互动", @"bubble.left.and.bubble.right.fill", UIColor.systemIndigoColor, @"骰子、语音与消息撤回", @[
-            Option(@"骰子与猜拳", kDiceEnabledKey, NO, @"die.face.5.fill", @"发送前选择点数或手势，也可保留随机结果。"),
-            Option(@"语音自动转文字", kFxAutoVoiceText, NO, @"waveform", @"仅处理私聊中显示的语音，群聊暂不支持。"),
-            Option(@"消息防撤回", kFxAntiRecall, NO, @"arrow.uturn.backward.circle.fill", @"私聊和群聊共用这一项。"),
-            Option(@"超时撤回自己的消息", kFxOwnRecall, YES, @"clock.arrow.circlepath", @"实验功能。仅影响本地菜单，可能导致闪退，建议关闭。"),
-            Option(@"隐藏挚友邀请", kFxNoCloseFriend, NO, @"person.2.fill", @"语音匹配时不显示添加挚友的提示。")
+            Option(@"骰子与猜拳", kDiceEnabledKey, @"die.face.5.fill", @"发送前选择点数或手势，也可保留随机结果。"),
+            Option(@"语音自动转文字", kFxAutoVoiceText, @"waveform", @"仅处理私聊中显示的语音，群聊暂不支持。"),
+            Option(@"消息防撤回", kFxAntiRecall, @"arrow.uturn.backward.circle.fill", @"私聊和群聊共用这一项。"),
+            Option(@"超时撤回自己的消息", kFxOwnRecall, @"clock.arrow.circlepath", @"实验功能。仅影响本地菜单，可能导致闪退，建议关闭。"),
+            Option(@"隐藏挚友邀请", kFxNoCloseFriend, @"person.2.fill", @"语音匹配时不显示添加挚友的提示。")
         ]),
         Group(@"已读与状态", @"eye.slash.fill", UIColor.systemTealColor, @"未读数、已读回执与活动状态", @[
-            Option(@"自动标记已读", kFxAutoRead, NO, @"checkmark.circle.fill", @"收到消息后尝试清除未读数。可能同时发送回执，效果待验证。"),
-            Option(@"禁止已读回执", kFxBlockRead, NO, @"envelope.badge.fill", @"单独控制回执发送。与自动已读同时开启时，结果待验证。"),
-            Option(@"隐藏输入与访问状态", kFxBlockInput, NO, @"keyboard", @"同时控制正在输入和查看主页两种状态。"),
-            Option(@"回前台清理通知", kFxClearNotif, NO, @"bell.slash.fill", @"打开 SOUL 时移除通知中心里已送达的 SOUL 通知。")
+            Option(@"自动标记已读", kFxAutoRead, @"checkmark.circle.fill", @"收到消息后尝试清除未读数。可能同时发送回执，效果待验证。"),
+            Option(@"禁止已读回执", kFxBlockRead, @"envelope.badge.fill", @"单独控制回执发送。与自动已读同时开启时，结果待验证。"),
+            Option(@"隐藏输入与访问状态", kFxBlockInput, @"keyboard", @"同时控制正在输入和查看主页两种状态。"),
+            Option(@"回前台清理通知", kFxClearNotif, @"bell.slash.fill", @"打开 SOUL 时移除通知中心里已送达的 SOUL 通知。")
         ]),
         Group(@"相册与分享", @"photo.on.rectangle.angled", UIColor.systemBlueColor, @"图片、视频与主页分享", @[
-            Option(@"无水印保存与分享", kFxSaveNoWM, NO, @"square.and.arrow.up.fill", @"合并控制无水印保存和分享选项。"),
-            Option(@"放宽主页分享限制", kFxShareHome, NO, @"person.crop.circle", @"单独控制主页的分享选项。"),
-            Option(@"放宽选择数量", kFxPickerFree, NO, @"rectangle.stack.fill", @"影响图片和视频选择器，实际发送数量仍可能受限。"),
-            Option(@"阅后即焚多次查看", kFxSnapUnlock, NO, @"timer", @"涉及截屏和重复查看，请尊重对方的隐私。")
+            Option(@"图片与视频无水印保存", kFxSaveNoWM, @"square.and.arrow.up.fill", @"控制相册保存时的水印选项，不处理原文件已有的水印。"),
+            Option(@"分享选项", kFxShareHome, @"person.crop.circle", @"影响主页与部分帖子分享菜单，具体页面待验证。"),
+            Option(@"放宽选择数量", kFxPickerFree, @"rectangle.stack.fill", @"选择器上限设为 99，实际发送数量可能更少。"),
+            Option(@"阅后即焚多次查看", kFxSnapUnlock, @"timer", @"涉及截屏和重复查看，请尊重对方的隐私。")
         ]),
         Group(@"界面与声音", @"slider.horizontal.3", UIColor.systemPurpleColor, @"广告、弹窗与匹配音乐", @[
-            Option(@"跳过开屏广告", kFxNoSplashAd, NO, @"rectangle.portrait.fill", @"仅在启动时生效，系统启动图仍会显示。"),
-            Option(@"隐藏应用内广告", kFxNoAds, NO, @"rectangle.slash.fill", @"包括信息流、搜索、评论和群聊，不影响开屏。"),
-            Option(@"隐藏青少年模式提示", kFxNoTeenPopup, NO, @"bubble.left.fill", @"仅控制部分页面的提示。"),
-            Option(@"关闭匹配音乐", kFxMuteMatchBgm, NO, @"speaker.slash.fill", @"匹配时不播放背景音乐。"),
-            Option(@"隐藏语音装扮提示", kFxVoiceUnlock, NO, @"mic.fill", @"只调整本地显示，无法确认装扮状态。")
+            Option(@"跳过开屏广告", kFxNoSplashAd, @"rectangle.portrait.fill", @"仅在启动时生效，系统启动图仍会显示。"),
+            Option(@"隐藏应用内广告", kFxNoAds, @"rectangle.slash.fill", @"包括信息流、搜索、评论和群聊，不影响开屏。"),
+            Option(@"隐藏青少年模式提示", kFxNoTeenPopup, @"bubble.left.fill", @"仅控制部分页面的提示。"),
+            Option(@"关闭匹配音乐", kFxMuteMatchBgm, @"speaker.slash.fill", @"匹配时不播放背景音乐。"),
+            Option(@"隐藏语音装扮提示", kFxVoiceUnlock, @"mic.fill", @"只调整本地显示，无法确认装扮状态。")
         ]),
         Group(@"实验功能", @"testtube.2", UIColor.systemOrangeColor, @"尚未验证，可能影响稳定性", @[
-            Option(@"放宽送礼限制", kFxGiftFree, NO, @"gift.fill", @"涉及特定版本的代码修改，建议保持关闭。"),
-            Option(@"放宽礼仪分限制", kFxEtiquetteFree, NO, @"star.fill", @"仅涉及客户端判断，服务端结果未知。")
+            Option(@"放宽送礼限制", kFxGiftFree, @"gift.fill", @"涉及特定版本的代码修改，建议保持关闭。"),
+            Option(@"放宽礼仪分限制", kFxEtiquetteFree, @"star.fill", @"仅涉及客户端判断，服务端结果未知。")
         ]),
         Group(@"诊断", @"stethoscope", UIColor.systemGrayColor, @"调试日志与文件记录", @[
-            Option(@"调试日志", kFxDebugLog, NO, @"doc.text.fill", @"同时写入系统和本地文件。关闭后停止追加，已有文件保留。")
+            Option(@"调试日志", kFxDebugLog, @"doc.text.fill", @"同时写入系统和本地文件。关闭后停止追加，已有文件保留。")
         ])
     ];
 }
 
 static BOOL Enabled(SFXOption *item) {
-    return SoulDefOn(item.key, item.initial);
+    return SoulDef(item.key);
 }
 
 // The same orbital mark appears on the settings page and on the overview.
