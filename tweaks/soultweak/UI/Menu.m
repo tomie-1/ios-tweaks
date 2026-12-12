@@ -60,7 +60,6 @@ static NSArray<SFXGroup *> *Catalog(void) {
             Option(@"放宽礼仪分限制", kFxEtiquetteFree, @"聊天限制", @"仅影响本地判断。")
         ]),
         Group(@"状态", @"eye", @[
-            Option(@"自动标记已读", kFxAutoRead, @"已读", @"可能同时发送已读回执，效果待验证。"),
             Option(@"禁止已读回执", kFxBlockRead, @"已读", @""),
             Option(@"隐藏输入与访问状态", kFxBlockInput, @"状态与通知", @""),
             Option(@"回前台清理通知", kFxClearNotif, @"状态与通知", @"清除通知中心里已送达的 SOUL 通知。")
@@ -294,7 +293,7 @@ static NSString *IconForOption(NSString *key) {
         symbols = @{ kDiceEnabledKey:@"die.face.5", kFxMessageTime:@"clock", kFxAutoVoiceText:@"waveform",
             kFxAntiRecall:@"arrow.uturn.backward.circle", kFxOwnRecall:@"clock.arrow.circlepath",
             kFxNoCloseFriend:@"person.2", kFxGiftFree:@"gift", kFxEtiquetteFree:@"star",
-            kFxAutoRead:@"envelope.open", kFxBlockRead:@"envelope", kFxBlockInput:@"keyboard",
+            kFxBlockRead:@"envelope", kFxBlockInput:@"keyboard",
             kFxClearNotif:@"bell.slash", kFxSaveNoWM:@"photo", kFxShareHome:@"person.crop.circle",
             kFxPickerFree:@"rectangle.stack", kFxSnapUnlock:@"timer", kFxNoSplashAd:@"rectangle.portrait",
             kFxNoAds:@"nosign", kFxNoTeenPopup:@"figure.and.child.holdinghands", kFxMuteMatchBgm:@"speaker.slash",

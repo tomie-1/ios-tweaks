@@ -1573,47 +1573,6 @@ static BOOL SoulInstallBlockReadHooks(void) {
     return NO;
 }
 
-// —— F2. 收到消息自动已读（best-effort，KVC 取 sessionId）——
-static void (*gOrigDidReceiveMsgs)(id, SEL, id);
-static void SoulHookDidReceiveMsgs(id self, SEL _cmd, id msgs) {
-    if (gOrigDidReceiveMsgs) gOrigDidReceiveMsgs(self, _cmd, msgs);
-    if (!SoulDef(kFxAutoRead)) return;
-    @try {
-        if (![msgs isKindOfClass:[NSArray class]]) return;
-        NSMutableSet *sids = [NSMutableSet set];
-        for (id m in (NSArray *)msgs) {
-            id sid = nil;
-            @try { sid = [m valueForKey:@"sessionId"]; } @catch (__unused NSException *e) {}
-            if (!sid) { @try { sid = [m valueForKey:@"conversationId"]; } @catch (__unused NSException *e) {} }
-            if (sid) [sids addObject:sid];
-        }
-        if (!sids.count) return;
-        Class mgrCls = objc_getClass("SOPrivateChatIMManager");
-        id mgr = nil;
-        SEL sh = NSSelectorFromString(@"shareInstance");
-        SEL sh2 = NSSelectorFromString(@"sharedInstance");
-        if (mgrCls && [mgrCls respondsToSelector:sh]) mgr = ((id (*)(id, SEL))objc_msgSend)(mgrCls, sh);
-        else if (mgrCls && [mgrCls respondsToSelector:sh2]) mgr = ((id (*)(id, SEL))objc_msgSend)(mgrCls, sh2);
-        SEL rd = NSSelectorFromString(@"readAllMessagesWithSessionId:");
-        if (mgr && [mgr respondsToSelector:rd]) {
-            for (id sid in sids) ((void (*)(id, SEL, id))objc_msgSend)(mgr, rd, sid);
-            SoulLog(@"auto-read: marked %lu session(s)", (unsigned long)sids.count);
-        }
-    } @catch (__unused NSException *e) {}
-}
-static BOOL gAutoReadDone = NO;
-static BOOL SoulInstallAutoReadHooks(void) {
-    if (gAutoReadDone) return YES;
-    Class ad = objc_getClass("SOIMMsgAdapter");
-    if (ad) {
-        SoulInstallMethodHook(ad, NSSelectorFromString(@"didReceiveMessages:"), (IMP)SoulHookDidReceiveMsgs, (IMP *)&gOrigDidReceiveMsgs);
-        gAutoReadDone = YES;
-        SoulLog(@"auto-read: adapter hooked");
-        return YES;
-    }
-    return NO;
-}
-
 // —— G. 禁止弹「挚友」邀请 ——
 static void (*gOrigShowCloseFriendAlert)(id, SEL, id);
 static void SoulHookShowCloseFriendAlert(id self, SEL _cmd, id arg) {
@@ -2012,7 +1971,6 @@ static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"picker")) SoulRetryInstall(^BOOL{ return SoulInstallPickerHooks(); }, 12);
     if (!SoulSkipGroup(@"splash")) SoulRetryInstall(^BOOL{ return SoulInstallSplashHooks(); }, 12);
     if (!SoulSkipGroup(@"blockread")) SoulRetryInstall(^BOOL{ return SoulInstallBlockReadHooks(); }, 12);
-    if (!SoulSkipGroup(@"autoread")) SoulRetryInstall(^BOOL{ return SoulInstallAutoReadHooks(); }, 12);
     if (!SoulSkipGroup(@"closefriend")) SoulRetryInstall(^BOOL{ return SoulInstallCloseFriendHooks(); }, 12);
     if (!SoulSkipGroup(@"voice")) SoulRetryInstall(^BOOL{ return SoulInstallVoiceHooks(); }, 12);
     if (!SoulSkipGroup(@"autovoice")) SoulRetryInstall(^BOOL{ return SoulInstallAutoVoiceHooks(); }, 24);

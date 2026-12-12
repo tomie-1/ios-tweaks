@@ -23,7 +23,6 @@ NSString * const kFxNoTeenPopup   = @"soulfx_no_teen_popup";
 NSString * const kFxNoAds         = @"soulfx_no_ads";
 NSString * const kFxAutoVoiceText = @"soulfx_auto_voice_text";
 NSString * const kFxBlockRead     = @"soulfx_block_read";
-NSString * const kFxAutoRead      = @"soulfx_auto_read";
 NSString * const kFxNoCloseFriend = @"soulfx_no_close_friend";
 NSString * const kFxClearNotif    = @"soulfx_clear_notif";
 NSString * const kFxVoiceUnlock   = @"soulfx_voice_unlock";
@@ -83,8 +82,8 @@ static NSDictionary<NSString *, NSString *> *SoulLegacyKeyMap(void) {
 // 启动时把旧键名统一成新键名，来源三处：现有 config.plist、App 自身 NSUserDefaults、旧 suite。
 // 幂等：新键已存在就只删旧键；日期类键是字符串，按原类型保留。
 static void SoulCfgMigrate(void) {
-    // 旧版分开的日志偏好不自动开启调试，保留用户已有的统一开关。
-    [gSoulCfg removeObjectsForKeys:@[@"soul_fx_net_log_v1", @"soulfx_net_log", @"soulfx_file_log"]];
+    // 旧版分开的日志偏好不自动开启调试，保留用户已有的统一开关；同步清理已移除的旧键。
+    [gSoulCfg removeObjectsForKeys:@[@"soul_fx_net_log_v1", @"soulfx_net_log", @"soulfx_file_log", @"soulfx_auto_read"]];
     NSUserDefaults *std = [NSUserDefaults standardUserDefaults];
     NSUserDefaults *old = [[NSUserDefaults alloc] initWithSuiteName:@"com.soulapp.soulfx"];
     [SoulLegacyKeyMap() enumerateKeysAndObjectsUsingBlock:^(NSString *oldKey, NSString *newKey, BOOL *stop) {
