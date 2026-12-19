@@ -26,11 +26,11 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm/com.tomie.soultweak_iphoneos-arm.deb
-Size: 64672
-MD5sum: 995977a7095f5234e219cde7c00a15a7
-SHA1: a37a8f58d416973ecef8fc6604fa712e87750887
-SHA256: a758d4237912a795ac7703d103c274a792bf10de376709ff48490092c8a91466
-SHA512: 124810b19ed57ea076a6dccfc806a34f3eabdc032f197be1831ab8e56a3851296ea363d335f674c2a7e4af6de5f0a8fb747bca2d5f96699185a4c966f15f9cc4
+Size: 65368
+MD5sum: 1985c19edb5a13d94acda1a7a100071f
+SHA1: 28e91fea28dbc839b6337b2c8a2b80a6b56483c0
+SHA256: 60757f3b6aa258b5cd51b6ec8af72735f58dfc812ed67af13a8759421a57a75d
+SHA512: bcd2f53964e167a5734fc048d983febf6e5841196b636bf066714e90985924bd1a61877903f40dc1c76f32192867f6db1eff2a6dce8e669fec5e16d5f92a8ae9
 
 Package: com.tomie.termkeys
 Name: TermKeys
@@ -108,11 +108,11 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm64/com.tomie.soultweak_iphoneos-arm64.deb
-Size: 64604
-MD5sum: 51e5cbe2c0022cad9f1fa16464394d89
-SHA1: de40e101366c7e554fc77a0527bd6e27ee61eff1
-SHA256: 23ba6f72c2a4fde3534112a51cd34f05ad2c6a6f977a70709e92fece46766c05
-SHA512: 6aebf17bf79a986f550bc29b01722f2a51e69ad0e5d3a3980773a6b7a038fc88c574136e89a391d644f0e1945374c94157f33f0d33785ad9c8275bb7dd109273
+Size: 65388
+MD5sum: fc373d214b970c7c3b273e3be6ecf42c
+SHA1: b735cb579abbc1b2e962248e0aef898ea9577db7
+SHA256: 2e76573115cdd02a12e786a272803fb66c3b2ac149a449fdff7c0d8c77ea6fe7
+SHA512: 64b341cc36f169a87eff47a59175d0fc1a209c3669bfc0f9aca562efe20c01a299ed2e946e13934fdbca2a87946e767910af63e2900c724fd9a770383692f8e7
 
 Package: com.tomie.termkeys
 Name: TermKeys
@@ -190,11 +190,11 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm64e/com.tomie.soultweak_iphoneos-arm64e.deb
-Size: 64672
-MD5sum: ed76d58e4c0dcbbfa92ff4a955d07503
-SHA1: faa3ee8bad1a89fb0b257c11f31bfcbd7e5cfbea
-SHA256: 2d4f369f94d8811a33f22df948262c4afd768fb90ba3da12f8cf7c43b713c22a
-SHA512: b8ab1e027348d2d3400451bfc506adee41dd3a6b78838e4e1afee02f9e78ada6691d7e6547f49cc65638fb85aea67605d7da3b438bac4883bb2fd035d021bbf8
+Size: 65352
+MD5sum: f5a58938dd497c9f1e109ed93d80c414
+SHA1: 2524dac784dca999bce190d2502ee502c722e079
+SHA256: 01d39433c8f3500f6ca2deb5a03c90870a7a782cb806aeb9eae5db5068611a5d
+SHA512: 2f221da2c99b5f46635ec0bd1735756e70925c23a449bc2336868dea2a28e50356b6dedf81f981d0fff61cbf32509d091633ad44847c2cff9abe79b42e3e7ac8
 
 Package: com.tomie.termkeys
 Name: TermKeys
