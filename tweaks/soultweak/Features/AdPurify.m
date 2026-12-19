@@ -306,20 +306,62 @@ static id HookFollowChatRooms(id self, SEL _cmd) {
     return gOrigFollowChatRooms ? gOrigFollowChatRooms(self, _cmd) : nil;
 }
 
-// 5. 星球福袋与红点 + 星球卡片数据源过滤（原生网格自动重排）
+// 5. 星球福袋与红点 + 星球卡片数据源过滤（兼容 Planet 5 / Planet 6 + 堆叠子卡 + 槽位自动重排）
 static char kPlanetOrigStyleKey;
 static BOOL gPlanetCompactReflow = NO;
 
-static BOOL ShouldHidePlanetCardType(NSInteger cardType) {
-    switch (cardType) {
-        case 5:   return SoulPurifyItemOn(kFxPurifyCardParty, NO);    // 群聊派对
-        case 7:   return SoulPurifyItemOn(kFxPurifyCardMask, NO);     // 萌面匹配
-        case 23:  return SoulPurifyItemOn(kFxPurifyCardTavern, NO);   // 蒙面酒馆
-        case 100: return SoulPurifyItemOn(kFxPurifyCardLoveBell, NO); // 奇遇铃
-        case 2:   return SoulPurifyItemOn(kFxPurifyCardVoice, NO);    // 语音匹配
-        case 3:   return SoulPurifyItemOn(kFxPurifyCardSoul, NO);     // 灵魂匹配
-        default:  return NO;
+static NSString *PlanetCardStringProp(id card, const char *selName) {
+    SEL sel = sel_registerName(selName);
+    if (![card respondsToSelector:sel]) return @"";
+    id v = ((id (*)(id, SEL))objc_msgSend)(card, sel);
+    return [v isKindOfClass:NSString.class] ? (NSString *)v : @"";
+}
+
+static NSInteger PlanetCardIntProp(id card, const char *selName, NSInteger fallback) {
+    SEL sel = sel_registerName(selName);
+    if (![card respondsToSelector:sel]) return fallback;
+    return ((NSInteger (*)(id, SEL))objc_msgSend)(card, sel);
+}
+
+static BOOL ShouldHideSinglePlanetCard(id card) {
+    if (!card) return NO;
+    NSInteger t = PlanetCardIntProp(card, "type", -1);
+    NSString *title = PlanetCardStringProp(card, "title");
+    NSString *typeName = PlanetCardStringProp(card, "typeName").uppercaseString;
+    NSString *jumpUrl = PlanetCardStringProp(card, "jumpUrl").lowercaseString;
+
+    if (SoulPurifyItemOn(kFxPurifyCardParty, NO)) {
+        if (t == 5 || [title containsString:@"派对"] || [typeName containsString:@"PARTY"]) return YES;
     }
+    if (SoulPurifyItemOn(kFxPurifyCardMask, NO)) {
+        if (t == 7 || [title containsString:@"萌面"] || [typeName containsString:@"MASK"]) return YES;
+    }
+    if (SoulPurifyItemOn(kFxPurifyCardTavern, NO)) {
+        if (t == 23 || [title containsString:@"酒馆"] || [typeName containsString:@"TAVERN"]) return YES;
+    }
+    if (SoulPurifyItemOn(kFxPurifyCardGroup, NO)) {
+        if ([title containsString:@"同城群"] || [title containsString:@"兴趣群"] || [title containsString:@"群组"] ||
+            [typeName containsString:@"GROUP"] || [jumpUrl containsString:@"groupsquare"]) return YES;
+    }
+    if (SoulPurifyItemOn(kFxPurifyCardCampus, NO)) {
+        if (t == 15 || [title containsString:@"校园"] || [typeName containsString:@"CAMPUS"] ||
+            [typeName containsString:@"SCHOOL"] || [jumpUrl containsString:@"campus"]) return YES;
+    }
+    if (SoulPurifyItemOn(kFxPurifyCardLab, NO)) {
+        if ([title containsString:@"实验室"] || [typeName containsString:@"LAB"] ||
+            [jumpUrl containsString:@"planet-lab"]) return YES;
+    }
+    if (SoulPurifyItemOn(kFxPurifyCardLoveBell, NO)) {
+        if ([title containsString:@"奇遇铃"] || [typeName containsString:@"LOVEBELL"] ||
+            [jumpUrl containsString:@"love_bell"]) return YES;
+    }
+    if (SoulPurifyItemOn(kFxPurifyCardVoice, NO)) {
+        if (t == 2 || [title containsString:@"语音匹配"]) return YES;
+    }
+    if (SoulPurifyItemOn(kFxPurifyCardSoul, NO)) {
+        if (t == 3 || [title containsString:@"灵魂匹配"]) return YES;
+    }
+    return NO;
 }
 
 static BOOL AnyPlanetCardFilterEnabled(void) {
@@ -327,8 +369,39 @@ static BOOL AnyPlanetCardFilterEnabled(void) {
            SoulPurifyItemOn(kFxPurifyCardMask, NO) ||
            SoulPurifyItemOn(kFxPurifyCardTavern, NO) ||
            SoulPurifyItemOn(kFxPurifyCardLoveBell, NO) ||
+           SoulPurifyItemOn(kFxPurifyCardGroup, NO) ||
+           SoulPurifyItemOn(kFxPurifyCardCampus, NO) ||
+           SoulPurifyItemOn(kFxPurifyCardLab, NO) ||
            SoulPurifyItemOn(kFxPurifyCardVoice, NO) ||
            SoulPurifyItemOn(kFxPurifyCardSoul, NO);
+}
+
+static NSArray *FilterPlanetSubCards(NSArray *orig) {
+    if (![orig isKindOfClass:NSArray.class] || !orig.count) return orig;
+    if (!AnyPlanetCardFilterEnabled()) return orig;
+    NSMutableArray *kept = [NSMutableArray arrayWithCapacity:orig.count];
+    for (id item in orig) {
+        if (!ShouldHideSinglePlanetCard(item)) [kept addObject:item];
+    }
+    return kept;
+}
+
+static BOOL ShouldHidePlanetContainerCard(id card) {
+    if (!card) return NO;
+    // 若容器卡片本身已挂载子卡（如 奇遇铃/同城群/校园吧/实验室 叠卡），检查过滤后是否还有剩余子卡
+    const char *ivars[] = { "_childCards", "_secondCards", "_scrollCards", "_switchCards" };
+    BOOL sawSubContainer = NO;
+    for (size_t i = 0; i < sizeof(ivars) / sizeof(ivars[0]); i++) {
+        Ivar iv = class_getInstanceVariable([card class], ivars[i]);
+        id raw = iv ? object_getIvar(card, iv) : nil;
+        if ([raw isKindOfClass:NSArray.class] && [(NSArray *)raw count] > 0) {
+            sawSubContainer = YES;
+            NSArray *kept = FilterPlanetSubCards((NSArray *)raw);
+            if (kept.count > 0) return NO;
+        }
+    }
+    if (sawSubContainer) return YES;
+    return ShouldHideSinglePlanetCard(card);
 }
 
 static void SyncCardStyleForReflow(id card, BOOL compact) {
@@ -355,16 +428,26 @@ static NSArray *FilterPlanetCoreCards(NSArray *orig) {
         for (id card in orig) SyncCardStyleForReflow(card, NO);
         return orig;
     }
-    SEL typeSel = NSSelectorFromString(@"type");
     NSMutableArray *kept = [NSMutableArray arrayWithCapacity:orig.count];
     for (id card in orig) {
-        NSInteger t = [card respondsToSelector:typeSel]
-            ? ((NSInteger (*)(id, SEL))objc_msgSend)(card, typeSel) : -1;
-        if (!ShouldHidePlanetCardType(t)) [kept addObject:card];
+        if (!ShouldHidePlanetContainerCard(card)) [kept addObject:card];
     }
     BOOL compact = (kept.count > 0 && kept.count <= 2);
     gPlanetCompactReflow = compact;
     for (id card in kept) SyncCardStyleForReflow(card, compact);
+    return kept;
+}
+
+static NSArray *FilterPlanetCardModels(NSArray *orig) {
+    if (![orig isKindOfClass:NSArray.class] || !orig.count) return orig;
+    if (!AnyPlanetCardFilterEnabled()) return orig;
+    SEL cfgSel = NSSelectorFromString(@"config");
+    NSMutableArray *kept = [NSMutableArray arrayWithCapacity:orig.count];
+    for (id item in orig) {
+        id cfg = [item respondsToSelector:cfgSel] ? ((id (*)(id, SEL))objc_msgSend)(item, cfgSel) : item;
+        if (!ShouldHidePlanetContainerCard(cfg)) [kept addObject:item];
+    }
+    gPlanetCompactReflow = (kept.count > 0 && kept.count <= 2);
     return kept;
 }
 
@@ -398,16 +481,64 @@ static BOOL HookPlanetShowChatRoom(id self, SEL _cmd) {
     return gOrigPlanetShowChatRoom ? gOrigPlanetShowChatRoom(self, _cmd) : NO;
 }
 
+static BOOL (*gOrigPlanetShowLab)(id, SEL);
+static BOOL HookPlanetShowLab(id self, SEL _cmd) {
+    if (SoulPurifyItemOn(kFxPurifyCardLab, NO)) return NO;
+    return gOrigPlanetShowLab ? gOrigPlanetShowLab(self, _cmd) : NO;
+}
+
 static id (*gOrigPlanetConfigCards)(id, SEL);
 static id HookPlanetConfigCards(id self, SEL _cmd) {
     id cards = gOrigPlanetConfigCards ? gOrigPlanetConfigCards(self, _cmd) : nil;
     return FilterPlanetCoreCards(cards);
 }
 
+static id (*gOrigPlanetSectionCoreCards)(id, SEL);
+static id HookPlanetSectionCoreCards(id self, SEL _cmd) {
+    id cards = gOrigPlanetSectionCoreCards ? gOrigPlanetSectionCoreCards(self, _cmd) : nil;
+    return FilterPlanetCoreCards(cards);
+}
+
 static id (*gOrigPlanetSectionCards)(id, SEL);
 static id HookPlanetSectionCards(id self, SEL _cmd) {
     id cards = gOrigPlanetSectionCards ? gOrigPlanetSectionCards(self, _cmd) : nil;
+    return FilterPlanetCardModels(cards);
+}
+
+static id (*gOrigPlanetSecondCards)(id, SEL);
+static id HookPlanetSecondCards(id self, SEL _cmd) {
+    id cards = gOrigPlanetSecondCards ? gOrigPlanetSecondCards(self, _cmd) : nil;
+    return FilterPlanetSubCards(cards);
+}
+
+static id (*gOrigPlanetChildCards)(id, SEL);
+static id HookPlanetChildCards(id self, SEL _cmd) {
+    id cards = gOrigPlanetChildCards ? gOrigPlanetChildCards(self, _cmd) : nil;
+    return FilterPlanetSubCards(cards);
+}
+
+static id (*gOrigPlanetSwitchCards)(id, SEL);
+static id HookPlanetSwitchCards(id self, SEL _cmd) {
+    id cards = gOrigPlanetSwitchCards ? gOrigPlanetSwitchCards(self, _cmd) : nil;
+    return FilterPlanetSubCards(cards);
+}
+
+static id (*gOrigPlanetSixCardList)(id, SEL);
+static id HookPlanetSixCardList(id self, SEL _cmd) {
+    id cards = gOrigPlanetSixCardList ? gOrigPlanetSixCardList(self, _cmd) : nil;
     return FilterPlanetCoreCards(cards);
+}
+
+static id (*gOrigPlanetSixScrollCards)(id, SEL);
+static id HookPlanetSixScrollCards(id self, SEL _cmd) {
+    id cards = gOrigPlanetSixScrollCards ? gOrigPlanetSixScrollCards(self, _cmd) : nil;
+    return FilterPlanetSubCards(cards);
+}
+
+static NSInteger (*gOrigPlanetSixSlotIndex)(id, SEL, id, NSInteger);
+static NSInteger HookPlanetSixSlotIndex(id self, SEL _cmd, id card, NSInteger fallbackIndex) {
+    if (AnyPlanetCardFilterEnabled()) return fallbackIndex;
+    return gOrigPlanetSixSlotIndex ? gOrigPlanetSixSlotIndex(self, _cmd, card, fallbackIndex) : fallbackIndex;
 }
 
 static NSUInteger (*gOrigPlanetHeightFlex)(id, SEL);
@@ -486,13 +617,49 @@ BOOL SoulInstallPurifyHooks(void) {
     Class planetSection = objc_getClass("SoulPlanetCardsSectionModel");
     if (planetSection) {
         InstallHook(planetSection, NSSelectorFromString(@"coreCards"),
+                    (IMP)HookPlanetSectionCoreCards, (IMP *)&gOrigPlanetSectionCoreCards);
+        InstallHook(planetSection, NSSelectorFromString(@"cards"),
                     (IMP)HookPlanetSectionCards, (IMP *)&gOrigPlanetSectionCards);
+        any = YES;
+    }
+    Class planetCardCfg = objc_getClass("SoulPlanetCardConfig");
+    if (planetCardCfg) {
+        InstallHook(planetCardCfg, NSSelectorFromString(@"secondCards"),
+                    (IMP)HookPlanetSecondCards, (IMP *)&gOrigPlanetSecondCards);
+        InstallHook(planetCardCfg, NSSelectorFromString(@"childCards"),
+                    (IMP)HookPlanetChildCards, (IMP *)&gOrigPlanetChildCards);
+        InstallHook(planetCardCfg, NSSelectorFromString(@"switchCards"),
+                    (IMP)HookPlanetSwitchCards, (IMP *)&gOrigPlanetSwitchCards);
+        any = YES;
+    }
+    Class planetSixCfg = objc_getClass("SoulPlanetSixCardConfigModel");
+    if (planetSixCfg) {
+        InstallHook(planetSixCfg, NSSelectorFromString(@"cardList"),
+                    (IMP)HookPlanetSixCardList, (IMP *)&gOrigPlanetSixCardList);
+        any = YES;
+    }
+    Class planetSixItem = objc_getClass("SoulPlanetSixCardItemModel");
+    if (planetSixItem) {
+        InstallHook(planetSixItem, NSSelectorFromString(@"scrollCards"),
+                    (IMP)HookPlanetSixScrollCards, (IMP *)&gOrigPlanetSixScrollCards);
+        any = YES;
+    }
+    Class planetSixView = objc_getClass("SoulPlanetSixFlexCardsView");
+    if (planetSixView) {
+        InstallHook(planetSixView, NSSelectorFromString(@"slotIndexForCard:fallbackIndex:"),
+                    (IMP)HookPlanetSixSlotIndex, (IMP *)&gOrigPlanetSixSlotIndex);
         any = YES;
     }
     Class planetParties = objc_getClass("SoulPlanetPartiesConfig");
     if (planetParties) {
         InstallHook(planetParties, NSSelectorFromString(@"showChatRoom"),
                     (IMP)HookPlanetShowChatRoom, (IMP *)&gOrigPlanetShowChatRoom);
+        any = YES;
+    }
+    Class planetLab = objc_getClass("SoulPlanetLaboratoryConfig");
+    if (planetLab) {
+        InstallHook(planetLab, NSSelectorFromString(@"showLaboratory"),
+                    (IMP)HookPlanetShowLab, (IMP *)&gOrigPlanetShowLab);
         any = YES;
     }
     Class planetHeader = objc_getClass("SoulPlanetCardsSectionHeader");
