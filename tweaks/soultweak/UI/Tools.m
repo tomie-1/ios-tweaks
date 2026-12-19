@@ -231,7 +231,10 @@ static NSArray<NSArray *> *PurifyPlanetCardRows(void) {
         @[@"隐藏群聊派对", kFxPurifyCardParty, @NO, @"同时关闭星球派对推荐区"],
         @[@"隐藏萌面匹配", kFxPurifyCardMask, @NO, @""],
         @[@"隐藏蒙面酒馆", kFxPurifyCardTavern, @NO, @""],
-        @[@"隐藏奇遇铃", kFxPurifyCardLoveBell, @NO, @""],
+        @[@"隐藏奇遇铃", kFxPurifyCardLoveBell, @NO, @"支持独立隐藏叠卡中的奇遇铃项"],
+        @[@"隐藏同城群 / 兴趣群组", kFxPurifyCardGroup, @NO, @"隐藏叠卡中的同城群与兴趣群组"],
+        @[@"隐藏校园吧", kFxPurifyCardCampus, @NO, @"隐藏叠卡中的校园吧入口"],
+        @[@"隐藏星球实验室", kFxPurifyCardLab, @NO, @"同时隐藏叠卡实验室项与实验室分区"],
         @[@"隐藏语音匹配", kFxPurifyCardVoice, @NO, @""],
         @[@"隐藏灵魂匹配", kFxPurifyCardSoul, @NO, @""]
     ];

@@ -91,6 +91,8 @@ assert "SoulAdChatBannerAdView" in ad_code and "SoulAdAcceleratePopupView" in ad
 assert "SOMainSquareFloatingBall" in ad_code and "msgTypeAllowsAskTunTun:" in ad_code
 assert "SOGlobalPopupViewManager" in ad_code and "SOFurionHandler25" in ad_code
 assert "SoulPlanetConfig" in ad_code and "SoulPlanetCardModel" in ad_code and "FilterPlanetCoreCards" in ad_code
+assert "SoulPlanetSixCardConfigModel" in ad_code and "slotIndexForCard:fallbackIndex:" in ad_code
+assert "SoulPlanetCardConfig" in ad_code and "FilterPlanetSubCards" in ad_code
 audit_code = read("Features/ScreenshotAudit.m")
 assert "SOPCScreenshotAuditManager" in audit_code and "handleScreenshot" in audit_code
 notif_code = read("Features/Notifications.m")

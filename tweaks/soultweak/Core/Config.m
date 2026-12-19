@@ -37,6 +37,9 @@ NSString * const kFxPurifyCardParty     = @"soulfx_purify_card_party";
 NSString * const kFxPurifyCardMask      = @"soulfx_purify_card_mask";
 NSString * const kFxPurifyCardTavern    = @"soulfx_purify_card_tavern";
 NSString * const kFxPurifyCardLoveBell  = @"soulfx_purify_card_lovebell";
+NSString * const kFxPurifyCardGroup     = @"soulfx_purify_card_group";
+NSString * const kFxPurifyCardCampus    = @"soulfx_purify_card_campus";
+NSString * const kFxPurifyCardLab       = @"soulfx_purify_card_lab";
 NSString * const kFxPurifyCardVoice     = @"soulfx_purify_card_voice";
 NSString * const kFxPurifyCardSoul      = @"soulfx_purify_card_soul";
 NSString * const kFxBlockScreenshotAudit = @"soulfx_block_screenshot_audit";
@@ -280,7 +283,8 @@ static NSArray<NSString *> *SoulExportableBoolKeys(void) {
             kFxPurifyGlobalPopup, kFxPurifyFloatingBall, kFxPurifyChatGuide,
             kFxPurifyTunTun, kFxPurifyLuckyBag, kFxPurifyFollowRooms,
             kFxPurifyCardParty, kFxPurifyCardMask, kFxPurifyCardTavern,
-            kFxPurifyCardLoveBell, kFxPurifyCardVoice, kFxPurifyCardSoul,
+            kFxPurifyCardLoveBell, kFxPurifyCardGroup, kFxPurifyCardCampus,
+            kFxPurifyCardLab, kFxPurifyCardVoice, kFxPurifyCardSoul,
             kFxNoTeenPopup, kFxMuteMatchBgm, kFxVoiceUnlock, kFxDebugLog
         ];
     });
