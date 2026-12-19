@@ -31,6 +31,8 @@ static UIColor *DividerColor(void) { return SFXPalette(0xebedf0, 0x2c303a); }
 @implementation SFXGroup
 @end
 
+static NSString * const kBackupActionKey = @"__sfx_config_backup";
+
 static SFXOption *Option(NSString *title, NSString *key, NSString *section, NSString *hint) {
     SFXOption *item = [SFXOption new];
     item.title = title;
@@ -38,6 +40,10 @@ static SFXOption *Option(NSString *title, NSString *key, NSString *section, NSSt
     item.section = section;
     item.hint = hint;
     return item;
+}
+
+static SFXOption *ActionItem(NSString *title, NSString *key, NSString *section, NSString *hint) {
+    return Option(title, key, section, hint);
 }
 
 static SFXGroup *Group(NSString *title, NSString *symbol, NSArray *options) {
@@ -63,7 +69,8 @@ static NSArray<SFXGroup *> *Catalog(void) {
         Group(@"状态", @"eye", @[
             Option(@"禁止已读回执", kFxBlockRead, @"已读", @""),
             Option(@"隐藏输入与访问状态", kFxBlockInput, @"状态与通知", @""),
-            Option(@"回前台清理通知", kFxClearNotif, @"状态与通知", @"清除通知中心里已送达的 SOUL 通知。")
+            Option(@"拦截私聊截屏上报", kFxBlockScreenshotAudit, @"状态与通知", @"阻止 6.46+ 私聊截屏触发审计上报与弹窗。"),
+            Option(@"回前台清理通知", kFxClearNotif, @"状态与通知", @"仅在真正从后台返回或冷启动时清除已送达通知。")
         ]),
         Group(@"分享", @"square.and.arrow.up", @[
             Option(@"图片与视频无水印保存", kFxSaveNoWM, @"保存与分享", @""),
@@ -73,12 +80,14 @@ static NSArray<SFXGroup *> *Catalog(void) {
         ]),
         Group(@"广告", @"nosign", @[
             Option(@"跳过开屏广告", kFxNoSplashAd, @"广告", @""),
-            Option(@"隐藏应用内广告", kFxNoAds, @"广告", @"")
+            Option(@"隐藏应用内广告", kFxNoAds, @"广告", @"覆盖广场、评论、搜索、聊天、个人页横幅及加速弹窗。"),
+            Option(@"界面净化", kFxPurifyUI, @"界面净化", @"按模块自定义隐藏弹窗、挂件与星球卡片，自动重排。")
         ]),
         Group(@"其他", @"gearshape", @[
             Option(@"隐藏青少年模式提示", kFxNoTeenPopup, @"提示", @""),
             Option(@"关闭匹配音乐", kFxMuteMatchBgm, @"声音", @""),
             Option(@"隐藏语音装扮提示", kFxVoiceUnlock, @"声音", @"仅隐藏提示，不改变装扮状态。"),
+            ActionItem(@"配置导入与导出", kBackupActionKey, @"备份与恢复", @"导出或导入白名单开关配置，不含日志与账号信息。"),
             Option(@"调试日志", kFxDebugLog, @"日志", @"同时记录系统日志和文件日志，关闭后保留旧文件。")
         ])
     ];
@@ -202,7 +211,17 @@ static UIImage *OptionBadgeImage(NSString *symbol, UITraitCollection *traits) {
     self.search.searchBarStyle = UISearchBarStyleMinimal;
     self.search.placeholder = @"搜索全部功能";
     self.search.delegate = self;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onConfigImported)
+                                                 name:kSoulConfigDidImportNotification object:nil];
     [self refreshMenu];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)onConfigImported {
+    [self.tableView reloadData];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -294,11 +313,12 @@ static NSString *IconForOption(NSString *key) {
         symbols = @{ kDiceEnabledKey:@"die.face.5", kFxMessageTime:@"clock", kFxAutoVoiceText:@"waveform",
             kFxAntiRecall:@"arrow.uturn.backward.circle", kFxOwnRecall:@"clock.arrow.circlepath",
             kFxNoCloseFriend:@"person.2", kFxGiftFree:@"gift", kFxEtiquetteFree:@"star",
-            kFxBlockRead:@"envelope", kFxBlockInput:@"keyboard",
+            kFxBlockRead:@"envelope", kFxBlockInput:@"keyboard", kFxBlockScreenshotAudit:@"camera.viewfinder",
             kFxClearNotif:@"bell.slash", kFxSaveNoWM:@"photo", kFxShareHome:@"person.crop.circle",
             kFxPickerFree:@"rectangle.stack", kFxSnapUnlock:@"timer", kFxNoSplashAd:@"rectangle.portrait",
-            kFxNoAds:@"nosign", kFxNoTeenPopup:@"figure.and.child.holdinghands", kFxMuteMatchBgm:@"speaker.slash",
-            kFxVoiceUnlock:@"mic", kFxDebugLog:@"doc.text" };
+            kFxNoAds:@"nosign", kFxPurifyUI:@"sparkles", kFxNoTeenPopup:@"figure.and.child.holdinghands",
+            kFxMuteMatchBgm:@"speaker.slash", kFxVoiceUnlock:@"mic",
+            kBackupActionKey:@"arrow.up.arrow.down.circle", kFxDebugLog:@"doc.text" };
     });
     return symbols[key] ?: @"circle";
 }
@@ -321,6 +341,25 @@ static NSString *IconForOption(NSString *key) {
             ? [UIFont monospacedDigitSystemFontOfSize:12.5 weight:UIFontWeightRegular]
             : [UIFont systemFontOfSize:12.5];
         label.secondaryTextProperties.color = Enabled(item) ? AccentColor() : UIColor.secondaryLabelColor;
+        label.textToSecondaryTextVerticalPadding = 3;
+        cell.contentConfiguration = label;
+        return cell;
+    }
+    if ([item.key isEqual:kFxPurifyUI]) {
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        label.secondaryText = Enabled(item) ? @"开启 · 点击自定义" : @"关闭";
+        label.secondaryTextProperties.font = [UIFont systemFontOfSize:12.5];
+        label.secondaryTextProperties.color = Enabled(item) ? AccentColor() : UIColor.secondaryLabelColor;
+        label.textToSecondaryTextVerticalPadding = 3;
+        cell.contentConfiguration = label;
+        return cell;
+    }
+    if ([item.key isEqual:kBackupActionKey]) {
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        label.secondaryText = item.hint;
+        label.secondaryTextProperties.font = [UIFont systemFontOfSize:12];
+        label.secondaryTextProperties.numberOfLines = 0;
+        label.secondaryTextProperties.color = UIColor.secondaryLabelColor;
         label.textToSecondaryTextVerticalPadding = 3;
         cell.contentConfiguration = label;
         return cell;
@@ -351,9 +390,16 @@ static NSString *IconForOption(NSString *key) {
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
     SFXOption *item = self.sections[path.section][path.row];
-    if (![item.key isEqual:kFxMessageTime]) return;
+    UITableViewController *next = nil;
+    if ([item.key isEqual:kFxMessageTime]) {
+        next = [[SFXTimeOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    } else if ([item.key isEqual:kFxPurifyUI]) {
+        next = [[SFXPurifyOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    } else if ([item.key isEqual:kBackupActionKey]) {
+        next = [[SFXBackupOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    }
+    if (!next) return;
     [self.search resignFirstResponder];
-    SFXTimeOptions *next = [[SFXTimeOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
     [(id<SFXPanelRouting>)self.parentViewController showPage:next];
 }
 @end

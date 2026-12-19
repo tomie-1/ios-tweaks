@@ -63,7 +63,7 @@ assert "@synchronized (SoulLogMonitor())" in read("Core/Config.m")
 logger = read("Core/Logger.m")
 assert logger.index("@synchronized (SoulLogMonitor())") < logger.index("!SoulDef(kFxDebugLog)") < logger.index("NSLog(")
 keys = dict(re.findall(r'const (\w+)\s*=\s*@"soulfx_([^"]+)"', read("Core/Config.m")))
-assert len(rows) == len({keys[key] for _, key in rows}) == 21
+assert len(rows) == len({keys[key] for _, key in rows}) == 23
 assert "kFxAutoRead" not in menu and "kFxAutoRead" not in main and "SoulInstallAutoReadHooks" not in main
 assert "SoulDef(item.key)" in menu
 assert "SoulRemoveTime(cell);" in main and "originalTimeReuse(cell, cmd);" in main
@@ -84,6 +84,21 @@ assert "SOChatTimeTableViewCell" in main and "ProcessTimeBarLayouts" in main and
 assert "SoulHideNativeTimeBar" in read("UI/Tools.m")
 assert "SoulInstallSnapUnlockHooks" in main and "NSURLSession" not in main
 assert "SoulInstallSystemNoticeLayoutFixHooks" in main
+assert "SoulInstallAdHooks" in main and "SoulInstallPurifyHooks" in main
+assert "SoulInstallScreenshotAuditHooks" in main
+ad_code = read("Features/AdPurify.m")
+assert "SoulAdChatBannerAdView" in ad_code and "SoulAdAcceleratePopupView" in ad_code
+assert "SOMainSquareFloatingBall" in ad_code and "msgTypeAllowsAskTunTun:" in ad_code
+assert "SOGlobalPopupViewManager" in ad_code and "SOFurionHandler25" in ad_code
+assert "SoulPlanetConfig" in ad_code and "SoulPlanetCardModel" in ad_code and "FilterPlanetCoreCards" in ad_code
+audit_code = read("Features/ScreenshotAudit.m")
+assert "SOPCScreenshotAuditManager" in audit_code and "handleScreenshot" in audit_code
+notif_code = read("Features/Notifications.m")
+assert "UIApplicationWillEnterForegroundNotification" in notif_code and "UIApplicationDidEnterBackgroundNotification" in notif_code
+cfg_code = read("Core/Config.m")
+assert "SoulExportConfigJSON" in cfg_code and "SoulImportConfigJSON" in cfg_code and "SoulValidateTimePattern" in cfg_code
+tools_code = read("UI/Tools.m")
+assert "SFXBackupOptions" in tools_code and "SFXPurifyOptions" in tools_code and "promptCustomTimePattern" in tools_code
 sysnotice_code = read("Features/SystemNoticeLayoutFix.m")
 assert "_TtC12SoulChatList20SoulSystemNoticeCell" in sysnotice_code and "SoulSingleLineHeightCap" in sysnotice_code
 snap_code = read("Features/SnapUnlock.m")
@@ -108,4 +123,4 @@ for file in ROOT.rglob("*.m"):
         assert not re.search(r'\b(NSLog|os_log|SoulWriteLog)\s*\(|@"soulfx\.log"', source), file
     for call in re.findall(r"SoulLog\((.*?)\);", source, re.S):
         assert not re.search(r"absoluteString|HTTPBody|msgId|\bmid\b|url=|body=|RESP ", call), call
-print("OK: 21 settings, documented defaults, single opt-in logger")
+print("OK: 23 settings, documented defaults, single opt-in logger")

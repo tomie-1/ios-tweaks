@@ -26,9 +26,26 @@ extern NSString * const kFxBlockRead;
 extern NSString * const kFxNoCloseFriend;
 extern NSString * const kFxClearNotif;
 extern NSString * const kFxVoiceUnlock;
+extern NSString * const kFxPurifyUI;
+extern NSString * const kFxPurifyGlobalPopup;
+extern NSString * const kFxPurifyFloatingBall;
+extern NSString * const kFxPurifyChatGuide;
+extern NSString * const kFxPurifyTunTun;
+extern NSString * const kFxPurifyLuckyBag;
+extern NSString * const kFxPurifyFollowRooms;
+extern NSString * const kFxPurifyCardParty;
+extern NSString * const kFxPurifyCardMask;
+extern NSString * const kFxPurifyCardTavern;
+extern NSString * const kFxPurifyCardLoveBell;
+extern NSString * const kFxPurifyCardVoice;
+extern NSString * const kFxPurifyCardSoul;
+extern NSString * const kFxBlockScreenshotAudit;
+extern NSString * const kSoulConfigDidImportNotification;
 
 NSString *SoulFXPath(NSString *name);
 BOOL SoulDef(NSString *key);
+BOOL SoulPurifyItemOn(NSString *key, BOOL defaultOn);
+BOOL SoulPurifyStoredOn(NSString *key, BOOL defaultOn);
 void SoulSaveSwitch(NSString *key, BOOL on);
 
 // Serialize debug output with changes to the logging preference.
@@ -41,9 +58,17 @@ typedef NS_ENUM(NSInteger, SoulTimeScopeMode) {
 };
 
 extern NSString * const kFxMessageTime;
+extern const NSInteger kSoulTimeStyleCustom;
 NSInteger SoulTimeStyle(void);
 void SoulSetTimeStyle(NSInteger style);
+NSString *SoulCustomTimePattern(void);
+BOOL SoulValidateTimePattern(NSString *pattern, NSString **normalizedOut);
+BOOL SoulSetCustomTimePattern(NSString *pattern);
 SoulTimeScopeMode SoulTimeScope(void);
 void SoulSetTimeScope(SoulTimeScopeMode scope);
 BOOL SoulHideNativeTimeBar(void);
 void SoulSetHideNativeTimeBar(BOOL hide);
+
+NSString *SoulExportConfigJSON(NSInteger *exportedCount);
+BOOL SoulValidateConfigJSON(NSString *json, NSInteger *validCount, NSString **errorOut);
+BOOL SoulImportConfigJSON(NSString *json, NSInteger *appliedCount, NSString **errorOut);

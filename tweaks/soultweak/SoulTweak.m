@@ -22,6 +22,8 @@
 #import "Features/RecallBadge.h"
 #import "Features/SnapUnlock.h"
 #import "Features/SystemNoticeLayoutFix.h"
+#import "Features/AdPurify.h"
+#import "Features/ScreenshotAudit.h"
 #import "UI/Tools.h"
 
 static void SoulSyncLoveBellPatch(void);
@@ -1440,124 +1442,7 @@ static BOOL SoulInstallTeenHooks(void) {
     return NO;
 }
 
-// —— N. 去除广告（推荐流 / 广场 / 群聊 / 评论 / 搜索 / 横幅 / 悬浮广告） ——
-static BOOL (*gOrigSquareAdEnabled)(id, SEL);
-static BOOL SoulHookSquareAdEnabled(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) return NO;
-    return gOrigSquareAdEnabled ? gOrigSquareAdEnabled(self, _cmd) : NO;
-}
-
-static BOOL (*gOrigRecAdEnabled)(id, SEL);
-static BOOL SoulHookRecAdEnabled(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) return NO;
-    return gOrigRecAdEnabled ? gOrigRecAdEnabled(self, _cmd) : NO;
-}
-
-static BOOL (*gOrigGCAdAutoDisplay)(id, SEL);
-static BOOL SoulHookGCAdAutoDisplay(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) return NO;
-    return gOrigGCAdAutoDisplay ? gOrigGCAdAutoDisplay(self, _cmd) : NO;
-}
-
-static void (*gOrigCommentAdRequest)(id, SEL, id);
-static void SoulHookCommentAdRequest(id self, SEL _cmd, id done) {
-    if (SoulDef(kFxNoAds)) {
-        SoulLog(@"ads: comment request skipped");
-        if (done) {
-            @try { ((void (^)(BOOL, id))done)(NO, nil); }
-            @catch (NSException *e) { SoulLog(@"ads: comment completion threw %@", e.name); }
-        }
-        return;
-    }
-    if (gOrigCommentAdRequest) gOrigCommentAdRequest(self, _cmd, done);
-}
-
-static void (*gOrigSearchAdRequest)(id, SEL, id, id, id);
-static void SoulHookSearchAdRequest(id self, SEL _cmd, id request, id success, id failure) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: search request skipped"); return; }
-    if (gOrigSearchAdRequest) gOrigSearchAdRequest(self, _cmd, request, success, failure);
-}
-
-static void (*gOrigBannerDidMove)(id, SEL);
-static void SoulHookBannerDidMove(id self, SEL _cmd) {
-    if (gOrigBannerDidMove) gOrigBannerDidMove(self, _cmd);
-    if (SoulDef(kFxNoAds)) ((UIView *)self).hidden = YES;
-}
-
-static BOOL (*gOrigSuspendShowAd)(id, SEL);
-static BOOL SoulHookSuspendShowAd(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: suspend ad view suppressed"); return NO; }
-    return gOrigSuspendShowAd ? gOrigSuspendShowAd(self, _cmd) : NO;
-}
-
-static void (*gOrigSuspendShowView)(id, SEL);
-static void SoulHookSuspendShowView(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: suspend view suppressed"); return; }
-    if (gOrigSuspendShowView) gOrigSuspendShowView(self, _cmd);
-}
-
-static void (*gOrigSuspendFirstFloat)(id, SEL, id);
-static void SoulHookSuspendFirstFloat(id self, SEL _cmd, id ad) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: first float ad suppressed"); return; }
-    if (gOrigSuspendFirstFloat) gOrigSuspendFirstFloat(self, _cmd, ad);
-}
-
-static BOOL gAdsDone = NO;
-static BOOL SoulInstallAdHooks(void) {
-    if (gAdsDone) return YES;
-    BOOL any = NO;
-    Class square = objc_getClass("SoulAdSquareViewModel");
-    if (square) {
-        SoulInstallMethodHook(square, NSSelectorFromString(@"requestAdEnabed"),
-                              (IMP)SoulHookSquareAdEnabled, (IMP *)&gOrigSquareAdEnabled);
-        any = YES;
-    }
-    Class rec = objc_getClass("SORecommandSubViewModel");
-    if (rec) {
-        SoulInstallMethodHook(rec, NSSelectorFromString(@"requestAdEnabed"),
-                              (IMP)SoulHookRecAdEnabled, (IMP *)&gOrigRecAdEnabled);
-        any = YES;
-    }
-    Class gc = objc_getClass("SOGCViewController");
-    if (gc) {
-        SoulInstallMethodHook(gc, NSSelectorFromString(@"nativeAdEnableAutoDisplay"),
-                              (IMP)SoulHookGCAdAutoDisplay, (IMP *)&gOrigGCAdAutoDisplay);
-        any = YES;
-    }
-    Class comments = objc_getClass("SOPostCommentsViewModel");
-    if (comments) {
-        SoulInstallMethodHook(comments, NSSelectorFromString(@"requestAdData:"),
-                              (IMP)SoulHookCommentAdRequest, (IMP *)&gOrigCommentAdRequest);
-        any = YES;
-    }
-    Class search = objc_getClass("SOSearchVC");
-    if (search) {
-        SoulInstallMethodHook(search, NSSelectorFromString(@"requestAd:success:failure:"),
-                              (IMP)SoulHookSearchAdRequest, (IMP *)&gOrigSearchAdRequest);
-        any = YES;
-    }
-    Class banner = objc_getClass("SoulBannerAdBaseView");
-    if (banner) {
-        SoulInstallMethodHook(banner, NSSelectorFromString(@"didMoveToWindow"),
-                              (IMP)SoulHookBannerDidMove, (IMP *)&gOrigBannerDidMove);
-        any = YES;
-    }
-    Class suspend = objc_getClass("SOSuspendAdManager");
-    if (suspend) {
-        SoulInstallMethodHook(suspend, NSSelectorFromString(@"showAdView"),
-                              (IMP)SoulHookSuspendShowAd, (IMP *)&gOrigSuspendShowAd);
-        SoulInstallMethodHook(suspend, NSSelectorFromString(@"showSuspendView"),
-                              (IMP)SoulHookSuspendShowView, (IMP *)&gOrigSuspendShowView);
-        SoulInstallMethodHook(suspend, NSSelectorFromString(@"tryShowFirsFloatViewWithNativeAd:"),
-                              (IMP)SoulHookSuspendFirstFloat, (IMP *)&gOrigSuspendFirstFloat);
-        any = YES;
-    }
-    if (any) {
-        gAdsDone = YES;
-        SoulLog(@"ads: hooks installed");
-    }
-    return any;
-}
+// —— N. 广告拦截与界面净化已拆至 Features/AdPurify.m ——
 
 // —— P. 语音消息自动转文字（复用 cell 自带转写入口） ——
 static NSMutableSet<NSString *> *gVoiceAutoPending = nil;
@@ -1708,8 +1593,17 @@ static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"autovoice")) SoulRetryInstall(^BOOL{ return SoulInstallAutoVoiceHooks(); }, 24);
     if (!SoulSkipGroup(@"teen")) SoulRetryInstall(^BOOL{ return SoulInstallTeenHooks(); }, 24);
     if (!SoulSkipGroup(@"ads")) SoulRetryInstall(^BOOL{ return SoulInstallAdHooks(); }, 24);
+    if (!SoulSkipGroup(@"purify")) SoulRetryInstall(^BOOL{ return SoulInstallPurifyHooks(); }, 24);
+    if (!SoulSkipGroup(@"screenshotaudit")) SoulRetryInstall(^BOOL{ return SoulInstallScreenshotAuditHooks(); }, 24);
     if (!SoulSkipGroup(@"sysnoticefix")) SoulInstallSystemNoticeLayoutFixHooks();
     SoulInstallClearNotif();
+    [[NSNotificationCenter defaultCenter] addObserverForName:kSoulConfigDidImportNotification
+                                                      object:nil queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(__unused NSNotification *note) {
+        SoulSyncLoveBellPatch();
+        SoulRefreshRecallBadges();
+        SoulRefreshTimeCells();
+    }];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{ SoulSyncLoveBellPatch(); });
     SoulLog(@"skip=%d", (int)(SoulSkipText().length > 0));
