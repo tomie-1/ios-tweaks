@@ -11,6 +11,9 @@
 #include <mach/mach.h>
 #include <mach/vm_map.h>
 #include <libkern/OSCacheControl.h>
+#if __has_feature(ptrauth_calls)
+#include <ptrauth.h>
+#endif
 #import <objc/message.h>
 #import "Core/Logger.h"
 #import "UI/Settings.h"
@@ -1020,31 +1023,89 @@ static void SoulInstallOwnRecallHooksRetry(int n) {
                    dispatch_get_main_queue(), ^{ SoulInstallOwnRecallHooksRetry(n - 1); });
 }
 
-#pragma mark - 奇遇铃「送礼才能私聊」拦截：二进制补丁
-
-#define kLoveBellInsnVaddr 0x100dce15cULL
-#define kLoveBellOrigInsn  0x34000b48u
-#define kLoveBellNewInsn   0x1400005au
+#pragma mark - 奇遇铃「送礼才能私聊」拦截：动态指令定位补丁
 
 static BOOL gLoveBellPatched = NO;
+static BOOL gLoveBellResolved = NO;
 static uint32_t *gLoveBellInsn = NULL;
+static uint32_t gLoveBellOrigInsn = 0;
+static uint32_t gLoveBellNewInsn = 0;
 
-static void *SoulMainImageBase(void) {
-    Dl_info di;
-    Class c = objc_getClass("SOOtherHomePageFuncManager");
-    if (c) {
-        IMP imp = class_getMethodImplementation(c, NSSelectorFromString(@"initWithVC:"));
-        if (imp && dladdr((void *)imp, &di) && di.dli_fbase) return di.dli_fbase;
-    }
-    return NULL;
+static const void *SoulStripIMP(IMP imp) {
+    if (!imp) return NULL;
+#if __has_feature(ptrauth_calls)
+    return ptrauth_strip((const void *)imp, ptrauth_key_function_pointer);
+#else
+    return (const void *)imp;
+#endif
 }
 
-static uint32_t *SoulLoveBellInsnAddr(void) {
-    if (gLoveBellInsn) return gLoveBellInsn;
-    void *base = SoulMainImageBase();
-    if (!base) return NULL;
-    gLoveBellInsn = (uint32_t *)((uint8_t *)base + (kLoveBellInsnVaddr - 0x100000000ULL));
-    return gLoveBellInsn;
+static BOOL SoulMatchSeq4(const uint32_t *w, const uint32_t pat[4]) {
+    return w[0] == pat[0] && w[1] == pat[1] && w[2] == pat[2] && w[3] == pat[3];
+}
+
+/* 以 _TtC3ACC19SOUserNewHomepageVC.followUserAction 为锚点，在同镜像代码段内动态扫描
+   showPopup -> friendlyStatus -> ldr w8,[sp,#0xc] + cbz w8 + cbz w28，兼容 6.17~6.46+ */
+static BOOL SoulResolveLoveBellPatch(void) {
+    if (gLoveBellResolved) return gLoveBellInsn != NULL;
+    gLoveBellResolved = YES;
+    Class cls = objc_getClass("_TtC3ACC19SOUserNewHomepageVC");
+    if (!cls) { SoulLog(@"lovebell-patch: homepage class not found"); return NO; }
+    Method m = class_getInstanceMethod(cls, NSSelectorFromString(@"followUserAction"));
+    if (!m) { SoulLog(@"lovebell-patch: followUserAction not found"); return NO; }
+    const uint8_t *start = (const uint8_t *)SoulStripIMP(method_getImplementation(m));
+    if (!start || ((uintptr_t)start & 3u) != 0) return NO;
+    Dl_info startInfo;
+    if (!dladdr(start, &startInfo) || !startInfo.dli_fbase) return NO;
+
+    size_t maxInsns = 2048;
+    Method endMethod = class_getInstanceMethod(cls, NSSelectorFromString(@"privateChatActionWithTakePost:hasAIGC:"));
+    if (endMethod) {
+        const uint8_t *endPtr = (const uint8_t *)SoulStripIMP(method_getImplementation(endMethod));
+        if (endPtr > start) {
+            size_t span = (size_t)(endPtr - start);
+            if (span >= 0x400 && span <= 0x4000) maxInsns = span / 4;
+        }
+    }
+    Dl_info endInfo;
+    if (!dladdr(start + (maxInsns - 1) * 4, &endInfo) || endInfo.dli_fbase != startInfo.dli_fbase) {
+        SoulLog(@"lovebell-patch: scan range outside main image");
+        return NO;
+    }
+
+    static const uint32_t kShowPopupPat[4] = {
+        0xd28d0e60u, 0xf2aeede0u, 0xf2cdea00u, 0xf2eeae00u
+    };
+    static const uint32_t kFriendlyStatusPat[4] = {
+        0xd28e4cc0u, 0xf2acad20u, 0xf2cc8dc0u, 0xf2ef2d80u
+    };
+    const uint32_t *words = (const uint32_t *)start;
+    for (size_t i = 0; i + 8 < maxInsns; i++) {
+        if (!SoulMatchSeq4(words + i, kShowPopupPat)) continue;
+        size_t fEnd = (i + 128 < maxInsns - 4) ? (i + 128) : (maxInsns - 4);
+        for (size_t j = i + 4; j < fEnd; j++) {
+            if (!SoulMatchSeq4(words + j, kFriendlyStatusPat)) continue;
+            size_t bEnd = (j + 160 < maxInsns - 3) ? (j + 160) : (maxInsns - 3);
+            for (size_t k = j + 4; k < bEnd; k++) {
+                if (words[k] != 0xb9400fe8u) continue;
+                uint32_t cbz8 = words[k + 1];
+                uint32_t cbz28 = words[k + 2];
+                if ((cbz8 & 0xff00001fu) != 0x34000008u) continue;
+                if ((cbz28 & 0xff00001fu) != 0x3400001cu) continue;
+                int32_t imm19 = (int32_t)((cbz8 >> 5) & 0x7ffffu);
+                if (imm19 & 0x40000) imm19 -= 0x80000;
+                if (imm19 <= 0 || imm19 >= 0x400) continue;
+                gLoveBellInsn = (uint32_t *)(words + k + 1);
+                gLoveBellOrigInsn = cbz8;
+                gLoveBellNewInsn = 0x14000000u | ((uint32_t)imm19 & 0x03ffffffu);
+                SoulLog(@"lovebell-patch: resolved delta=+0x%lx orig=0x%08x new=0x%08x",
+                        (unsigned long)((k + 1) * 4), gLoveBellOrigInsn, gLoveBellNewInsn);
+                return YES;
+            }
+        }
+    }
+    SoulLog(@"lovebell-patch: pattern not matched, skip");
+    return NO;
 }
 
 static BOOL SoulMakePageWritable(uint32_t *insn) {
@@ -1064,27 +1125,27 @@ static void SoulMakePageExecutable(uint32_t *insn) {
 
 static void SoulApplyLoveBellPatch(void) {
     if (gLoveBellPatched) return;
-    uint32_t *insn = SoulLoveBellInsnAddr();
-    if (!insn) { SoulLog(@"lovebell-patch: main image base not found"); return; }
+    if (!SoulResolveLoveBellPatch() || !gLoveBellInsn) return;
+    uint32_t *insn = gLoveBellInsn;
     if (!SoulMakePageWritable(insn)) return;
     uint32_t orig = *insn;
-    if (orig != kLoveBellOrigInsn) {
-        SoulLog(@"lovebell-patch: unexpected insn 0x%08x (want 0x%08x), skip", orig, kLoveBellOrigInsn);
+    if (orig != gLoveBellOrigInsn) {
+        SoulLog(@"lovebell-patch: unexpected insn 0x%08x (want 0x%08x), skip", orig, gLoveBellOrigInsn);
         SoulMakePageExecutable(insn);
         return;
     }
-    uint32_t nv = kLoveBellNewInsn;
+    uint32_t nv = gLoveBellNewInsn;
     memcpy(insn, &nv, 4);
     sys_icache_invalidate(insn, 4);
     SoulMakePageExecutable(insn);
     gLoveBellPatched = YES;
-    SoulLog(@"lovebell-patch: applied at %p", insn);
+    SoulLog(@"lovebell-patch: applied");
 }
 
 static void SoulRevertLoveBellPatch(void) {
-    if (!gLoveBellPatched || !gLoveBellInsn) return;
+    if (!gLoveBellPatched || !gLoveBellInsn || !gLoveBellOrigInsn) return;
     if (!SoulMakePageWritable(gLoveBellInsn)) return;
-    uint32_t ov = kLoveBellOrigInsn;
+    uint32_t ov = gLoveBellOrigInsn;
     memcpy(gLoveBellInsn, &ov, 4);
     sys_icache_invalidate(gLoveBellInsn, 4);
     SoulMakePageExecutable(gLoveBellInsn);

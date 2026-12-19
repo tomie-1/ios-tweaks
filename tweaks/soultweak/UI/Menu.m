@@ -1,4 +1,5 @@
 #import <objc/runtime.h>
+#import <objc/message.h>
 #import "Settings.h"
 #import "Tools.h"
 #import "../Features/MessageTime.h"
@@ -818,9 +819,9 @@ static char tabLongPressHelperKey;
 @implementation SFXTabBarLongPressHelper
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gr {
     if (gr.state != UIGestureRecognizerStateBegan) return;
-    UITabBar *bar = self.tabController.tabBar;
-    if (!bar || bar.hidden || bar.bounds.size.width < 40) return;
-    NSInteger count = (NSInteger)bar.items.count;
+    UIView *bar = gr.view ?: self.tabController.tabBar;
+    if (!bar || bar.hidden || bar.alpha < 0.01 || bar.bounds.size.width < 40) return;
+    NSInteger count = [bar isKindOfClass:UITabBar.class] ? (NSInteger)((UITabBar *)bar).items.count : 5;
     if (count < 4) count = 5;
     CGPoint pt = [gr locationInView:bar];
     CGFloat minX = bar.bounds.size.width * ((CGFloat)(count - 1) / (CGFloat)count);
@@ -836,10 +837,8 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 @end
 
-void SoulInstallTabLongPress(UITabBarController *tabVC) {
-    if (!tabVC || ![tabVC isKindOfClass:UITabBarController.class]) return;
-    UITabBar *bar = tabVC.tabBar;
-    if (!bar) return;
+static void InstallTabBarLongPressOnView(UIView *bar, UITabBarController *tabVC) {
+    if (!bar || ![bar isKindOfClass:UIView.class]) return;
     SFXTabBarLongPressHelper *helper = objc_getAssociatedObject(bar, &tabLongPressHelperKey);
     if (helper && helper.gesture.view == bar) {
         helper.tabController = tabVC;
@@ -854,6 +853,25 @@ void SoulInstallTabLongPress(UITabBarController *tabVC) {
     helper.gesture = lp;
     [bar addGestureRecognizer:lp];
     objc_setAssociatedObject(bar, &tabLongPressHelperKey, helper, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static UIView *ReadTabBarIvar(id obj, const char *name) {
+    Ivar ivar = class_getInstanceVariable([obj class], name);
+    if (!ivar) return nil;
+    id v = object_getIvar(obj, ivar);
+    return [v isKindOfClass:UIView.class] ? (UIView *)v : nil;
+}
+
+void SoulInstallTabLongPress(UITabBarController *tabVC) {
+    if (!tabVC || ![tabVC isKindOfClass:UITabBarController.class]) return;
+    InstallTabBarLongPressOnView(tabVC.tabBar, tabVC);
+    SEL customSel = NSSelectorFromString(@"customTabBarView");
+    if ([tabVC respondsToSelector:customSel]) {
+        id v = ((id (*)(id, SEL))objc_msgSend)(tabVC, customSel);
+        if ([v isKindOfClass:UIView.class]) InstallTabBarLongPressOnView((UIView *)v, tabVC);
+    }
+    InstallTabBarLongPressOnView(ReadTabBarIvar(tabVC, "_customTabBar"), tabVC);
+    InstallTabBarLongPressOnView(ReadTabBarIvar(tabVC, "_cusTab25"), tabVC);
 }
 
 #pragma mark - 设置页悬浮入口

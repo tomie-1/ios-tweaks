@@ -1,6 +1,6 @@
 # SoulTweak
 
-SOUL 6.17 助手。包名 `com.tomie.soultweak`，注入 `Soul_New`。
+SOUL 6.17–6.46 助手。包名 `com.tomie.soultweak`，注入 `Soul_New`。
 
 ## 入口
 

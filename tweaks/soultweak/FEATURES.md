@@ -1,4 +1,4 @@
-# SOUL 6.17.0 功能清单
+# SOUL 6.17–6.46 功能清单
 
 按设置面板顺序排列。默认值适用于未设置该项的新安装。配置键省略 soulfx_ 前缀。除列明文件的项目外，注册组都在 SoulTweak.m。分组是内部安装路径，一个开关可能涉及多个分组。
 
@@ -13,8 +13,8 @@
 |消息时间|message_time|关|time|支持五种格式（含年到秒）及三种显示方式：仅原生时间条、精简气泡时间、每条完整显示|
 |消息防撤回|anti_recall|关|recall / Features/RecallBadge.m|群聊已合并为单次注册，grouprecall 仍可单独跳过群聊；私聊标签已适配卡片底栏与各类消息锚点|
 |超时撤回自己的消息|own_recall|关|ownrecall|未配置时关闭。仅允许首个签名相符的消息类，其他类型走原菜单|
-|隐藏挚友邀请|no_close_friend|关|closefriend|检查关闭后原提示正常|
-|放宽送礼限制|gift_free|关|limit / 启动同步|真机初步反馈有效；涉及固定地址代码修改，升级宿主版本时需复核偏移|
+|隐藏挚友邀请|no_close_friend|关|closefriend|仅匹配 6.17.0 的 `AudioMatchChatViewController`；6.46.0 已移除该原生类并迁移至 RN，安全跳过|
+|放宽送礼限制|gift_free|关|limit / 启动同步|已移除固定偏移，改为基于 `_TtC3ACC19SOUserNewHomepageVC.followUserAction` 动态扫描指令，兼容 6.17.0 与 6.46.0|
 |放宽礼仪分限制|etiquette_free|关|limit|与送礼共用注册组，需检查关闭时原行为|
 
 ## 状态
@@ -76,6 +76,16 @@ REA 识别了 arm64 主程序。类分析后端不可用，以下结果来自对
 2. 打开调试，切换普通开关，检查两处都有相同事件。检查网络事件只含方法名，无 URL、正文或消息标识。
 3. 关闭调试，重复操作并重启。原日志文件保留，文件大小应不再增长。
 4. 升级时保留已有 soulfx_debug_log 的值。旧日志文件可能含敏感信息，分享前请先检查。
+
+## 6.46.0 适配核查
+
+针对 `SOUL 6.46.0`（Build `261211202200`，arm64 `Soul_New`）完成了 Objective-C/Swift 元数据与关键汇编静态核查：
+
+- 现有 89 个核心 Hook 方法签名与所属类全部存在，消息时间/防撤回依赖的私有 ivar、阅后即焚预览/倒计时/视频播完焚毁路径均与 6.17.0 保持一致。
+- 「放宽送礼限制」的奇遇铃补丁改为动态定位（以 `followUserAction` 为锚点，匹配 `showPopup` → `friendlyStatus` → `ldr w8, [sp, #0xc]` + `cbz w8` + `cbz w28` 并按 `imm19` 动态生成无条件跳转），6.17.0（`0x100dce15c`）与 6.46.0（`0x1009af20c`）均精确命中；若未来版本不匹配则安全跳过。
+- `NewTabBarController` 在 6.46.0 使用自定义底栏视图（`customTabBarView` / `_customTabBar` / `_cusTab25`），底部「我」长按入口已同时绑定系统 `tabBar` 与自定义底栏视图。
+- `_TtC12SoulChatList20SoulSystemNoticeCell` 的 `calculateLayout`（6.46.0 位于 `0x4284c20`）仍存在单行副标题高度无上限的问题，`Features/SystemNoticeLayoutFix.m` 继续生效。
+- `AudioMatchChatViewController` 已在 6.46.0 中移除，「隐藏挚友邀请」在 6.46.0 上会安全跳过（6.17.0 保留兼容）。
 
 ## 构建与检查
 
