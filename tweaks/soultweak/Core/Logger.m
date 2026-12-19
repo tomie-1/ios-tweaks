@@ -7,10 +7,10 @@ void SoulWriteLog(NSString *fmt, ...) {
     NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:ap];
     va_end(ap);
     @synchronized (SoulLogMonitor()) {
-        if (!SoulDef(kFxDebugLog)) return;
-        NSLog(@"[SoulDice] %@", msg);
+        if (!SoulDef(kSoulDebugLog)) return;
+        NSLog(@"[SoulTweak] %@", msg);
         NSString *line = [NSString stringWithFormat:@"[%@] %@\n", [NSDate date], msg];
-        FILE *f = fopen(SoulFXPath(@"soulfx.log").fileSystemRepresentation, "a");
+        FILE *f = fopen(SoulDataPath(@"soultweak.log").fileSystemRepresentation, "a");
         if (f) { fputs(line.UTF8String, f); fclose(f); }
     }
 }

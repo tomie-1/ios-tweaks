@@ -5,36 +5,36 @@
 #import "../Features/MessageTime.h"
 #import "../Core/Config.h"
 
-static UIColor *SFXPalette(uint32_t day, uint32_t night) {
+static UIColor *STPalette(uint32_t day, uint32_t night) {
     return [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
         uint32_t rgb = traits.userInterfaceStyle == UIUserInterfaceStyleDark ? night : day;
         return [UIColor colorWithRed:(rgb >> 16)/255.0 green:((rgb >> 8)&255)/255.0 blue:(rgb&255)/255.0 alpha:1];
     }];
 }
-static UIColor *PanelColor(void) { return SFXPalette(0xf4f5f7, 0x15171c); }
-static UIColor *CardColor(void) { return SFXPalette(0xffffff, 0x20232a); }
-static UIColor *TrackColor(void) { return SFXPalette(0xe8ebef, 0x242832); }
-static UIColor *AccentColor(void) { return SFXPalette(0x008f84, 0x45d9c8); }
-static UIColor *AccentSoftColor(void) { return SFXPalette(0xe6f6f4, 0x1b3230); }
-static UIColor *DividerColor(void) { return SFXPalette(0xebedf0, 0x2c303a); }
+static UIColor *PanelColor(void) { return STPalette(0xf4f5f7, 0x15171c); }
+static UIColor *CardColor(void) { return STPalette(0xffffff, 0x20232a); }
+static UIColor *TrackColor(void) { return STPalette(0xe8ebef, 0x242832); }
+static UIColor *AccentColor(void) { return STPalette(0x008f84, 0x45d9c8); }
+static UIColor *AccentSoftColor(void) { return STPalette(0xe6f6f4, 0x1b3230); }
+static UIColor *DividerColor(void) { return STPalette(0xebedf0, 0x2c303a); }
 
-@interface SFXOption : NSObject
+@interface STOption : NSObject
 @property (copy) NSString *title, *key, *section, *hint;
 @end
-@implementation SFXOption
+@implementation STOption
 @end
 
-@interface SFXGroup : NSObject
+@interface STGroup : NSObject
 @property (copy) NSString *title, *symbol;
-@property (copy) NSArray<SFXOption *> *options;
+@property (copy) NSArray<STOption *> *options;
 @end
-@implementation SFXGroup
+@implementation STGroup
 @end
 
-static NSString * const kBackupActionKey = @"__sfx_config_backup";
+static NSString * const kBackupActionKey = @"__st_config_backup";
 
-static SFXOption *Option(NSString *title, NSString *key, NSString *section, NSString *hint) {
-    SFXOption *item = [SFXOption new];
+static STOption *Option(NSString *title, NSString *key, NSString *section, NSString *hint) {
+    STOption *item = [STOption new];
     item.title = title;
     item.key = key;
     item.section = section;
@@ -42,58 +42,58 @@ static SFXOption *Option(NSString *title, NSString *key, NSString *section, NSSt
     return item;
 }
 
-static SFXOption *ActionItem(NSString *title, NSString *key, NSString *section, NSString *hint) {
+static STOption *ActionItem(NSString *title, NSString *key, NSString *section, NSString *hint) {
     return Option(title, key, section, hint);
 }
 
-static SFXGroup *Group(NSString *title, NSString *symbol, NSArray *options) {
-    SFXGroup *group = [SFXGroup new];
+static STGroup *Group(NSString *title, NSString *symbol, NSArray *options) {
+    STGroup *group = [STGroup new];
     group.title = title;
     group.symbol = symbol;
     group.options = options;
     return group;
 }
 
-static NSArray<SFXGroup *> *Catalog(void) {
+static NSArray<STGroup *> *Catalog(void) {
     return @[
         Group(@"聊天", @"bubble.left", @[
-            Option(@"骰子与猜拳", kDiceEnabledKey, @"聊天小工具", @""),
-            Option(@"语音自动转文字", kFxAutoVoiceText, @"聊天小工具", @"仅支持私聊。"),
-            Option(@"消息时间", kFxMessageTime, @"消息显示", @"时分、秒和日期格式"),
-            Option(@"消息防撤回", kFxAntiRecall, @"消息撤回", @""),
-            Option(@"超时撤回自己的消息", kFxOwnRecall, @"消息撤回", @"仅影响本地菜单，可能不稳定。"),
-            Option(@"隐藏挚友邀请", kFxNoCloseFriend, @"邀请", @""),
-            Option(@"放宽送礼限制", kFxGiftFree, @"聊天限制", @"依赖特定版本，建议保持关闭。"),
-            Option(@"放宽礼仪分限制", kFxEtiquetteFree, @"聊天限制", @"仅影响本地判断。")
+            Option(@"骰子与猜拳", kSoulDiceEnabled, @"聊天小工具", @""),
+            Option(@"语音自动转文字", kSoulAutoVoiceText, @"聊天小工具", @"仅支持私聊。"),
+            Option(@"消息时间", kSoulMessageTime, @"消息显示", @"时分、秒和日期格式"),
+            Option(@"消息防撤回", kSoulAntiRecall, @"消息撤回", @""),
+            Option(@"超时撤回自己的消息", kSoulOwnRecall, @"消息撤回", @"仅影响本地菜单，可能不稳定。"),
+            Option(@"隐藏挚友邀请", kSoulNoCloseFriend, @"邀请", @""),
+            Option(@"放宽送礼限制", kSoulGiftFree, @"聊天限制", @"依赖特定版本，建议保持关闭。"),
+            Option(@"放宽礼仪分限制", kSoulEtiquetteFree, @"聊天限制", @"仅影响本地判断。")
         ]),
         Group(@"状态", @"eye", @[
-            Option(@"禁止已读回执", kFxBlockRead, @"已读", @""),
-            Option(@"隐藏输入与访问状态", kFxBlockInput, @"状态与通知", @""),
-            Option(@"拦截私聊截屏上报", kFxBlockScreenshotAudit, @"状态与通知", @"阻止 6.46+ 私聊截屏触发审计上报与弹窗。"),
-            Option(@"回前台清理通知", kFxClearNotif, @"状态与通知", @"仅在真正从后台返回或冷启动时清除已送达通知。")
+            Option(@"禁止已读回执", kSoulBlockRead, @"已读", @""),
+            Option(@"隐藏输入与访问状态", kSoulBlockInput, @"状态与通知", @""),
+            Option(@"拦截私聊截屏上报", kSoulBlockScreenshotAudit, @"状态与通知", @"阻止 6.46+ 私聊截屏触发审计上报与弹窗。"),
+            Option(@"回前台清理通知", kSoulClearNotif, @"状态与通知", @"仅在真正从后台返回或冷启动时清除已送达通知。")
         ]),
         Group(@"分享", @"square.and.arrow.up", @[
-            Option(@"图片与视频无水印保存", kFxSaveNoWM, @"保存与分享", @""),
-            Option(@"分享选项", kFxShareHome, @"保存与分享", @"影响主页和部分帖子的分享菜单。"),
-            Option(@"放宽选择数量", kFxPickerFree, @"媒体选择", @"最多选择 99 项，实际发送数量可能更少。"),
-            Option(@"阅后即焚多次查看", kFxSnapUnlock, @"隐私", @"请尊重对方的隐私。")
+            Option(@"图片与视频无水印保存", kSoulSaveNoWM, @"保存与分享", @""),
+            Option(@"分享选项", kSoulShareHome, @"保存与分享", @"影响主页和部分帖子的分享菜单。"),
+            Option(@"放宽选择数量", kSoulPickerFree, @"媒体选择", @"最多选择 99 项，实际发送数量可能更少。"),
+            Option(@"阅后即焚多次查看", kSoulSnapUnlock, @"隐私", @"请尊重对方的隐私。")
         ]),
         Group(@"广告", @"nosign", @[
-            Option(@"跳过开屏广告", kFxNoSplashAd, @"广告", @""),
-            Option(@"隐藏应用内广告", kFxNoAds, @"广告", @"覆盖广场、评论、搜索、聊天、个人页横幅及加速弹窗。"),
-            Option(@"界面净化", kFxPurifyUI, @"界面净化", @"按模块自定义隐藏弹窗、挂件与星球卡片，自动重排。")
+            Option(@"跳过开屏广告", kSoulNoSplashAd, @"广告", @""),
+            Option(@"隐藏应用内广告", kSoulNoAds, @"广告", @"覆盖广场、评论、搜索、聊天、个人页横幅及加速弹窗。"),
+            Option(@"界面净化", kSoulPurifyUI, @"界面净化", @"按模块自定义隐藏弹窗、挂件与星球卡片，自动重排。")
         ]),
         Group(@"其他", @"gearshape", @[
-            Option(@"隐藏青少年模式提示", kFxNoTeenPopup, @"提示", @""),
-            Option(@"关闭匹配音乐", kFxMuteMatchBgm, @"声音", @""),
-            Option(@"隐藏语音装扮提示", kFxVoiceUnlock, @"声音", @"仅隐藏提示，不改变装扮状态。"),
+            Option(@"隐藏青少年模式提示", kSoulNoTeenPopup, @"提示", @""),
+            Option(@"关闭匹配音乐", kSoulMuteMatchBgm, @"声音", @""),
+            Option(@"隐藏语音装扮提示", kSoulVoiceUnlock, @"声音", @"仅隐藏提示，不改变装扮状态。"),
             ActionItem(@"配置导入与导出", kBackupActionKey, @"备份与恢复", @"导出或导入白名单开关配置，不含日志与账号信息。"),
-            Option(@"调试日志", kFxDebugLog, @"日志", @"同时记录系统日志和文件日志，关闭后保留旧文件。")
+            Option(@"调试日志", kSoulDebugLog, @"日志", @"同时记录系统日志和文件日志，关闭后保留旧文件。")
         ])
     ];
 }
 
-static BOOL Enabled(SFXOption *item) {
+static BOOL Enabled(STOption *item) {
     return SoulDef(item.key);
 }
 
@@ -178,20 +178,20 @@ static UIImage *OptionBadgeImage(NSString *symbol, UITraitCollection *traits) {
     return [img imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
 }
 
-@protocol SFXPanelRouting <NSObject>
+@protocol STPanelRouting <NSObject>
 - (void)showPage:(UITableViewController *)page;
 @end
 
-@interface SFXMenu : UITableViewController <UISearchBarDelegate>
+@interface STMenu : UITableViewController <UISearchBarDelegate>
 - (void)refreshMenu;
-@property (copy) NSArray<SFXGroup *> *groups;
-@property (strong) SFXGroup *detail;
+@property (copy) NSArray<STGroup *> *groups;
+@property (strong) STGroup *detail;
 @property (strong) UISearchBar *search;
-@property (copy) NSArray<NSArray<SFXOption *> *> *sections;
+@property (copy) NSArray<NSArray<STOption *> *> *sections;
 @property (copy) NSArray<NSString *> *headings;
 @end
 
-@implementation SFXMenu
+@implementation STMenu
 
 - (void)viewDidLoad {
     [super viewDidLoad];
@@ -240,7 +240,7 @@ static UIImage *OptionBadgeImage(NSString *symbol, UITraitCollection *traits) {
     NSString *query = [self.search.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     NSMutableArray<NSString *> *titles = [NSMutableArray array];
     NSMutableArray<NSMutableArray *> *sections = [NSMutableArray array];
-    void (^append)(NSString *, SFXOption *) = ^(NSString *title, SFXOption *row) {
+    void (^append)(NSString *, STOption *) = ^(NSString *title, STOption *row) {
         if (![titles.lastObject isEqualToString:title]) {
             [titles addObject:title];
             [sections addObject:[NSMutableArray array]];
@@ -248,10 +248,10 @@ static UIImage *OptionBadgeImage(NSString *symbol, UITraitCollection *traits) {
         [sections.lastObject addObject:row];
     };
     if (!query.length) {
-        for (SFXOption *item in self.detail.options) append(item.section, item);
+        for (STOption *item in self.detail.options) append(item.section, item);
     } else {
-        for (SFXGroup *group in self.groups) {
-            for (SFXOption *item in group.options) {
+        for (STGroup *group in self.groups) {
+            for (STOption *item in group.options) {
                 if ([item.title localizedCaseInsensitiveContainsString:query] ||
                     [item.hint localizedCaseInsensitiveContainsString:query] ||
                     [item.section localizedCaseInsensitiveContainsString:query] ||
@@ -310,21 +310,21 @@ static NSString *IconForOption(NSString *key) {
     static NSDictionary *symbols;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        symbols = @{ kDiceEnabledKey:@"die.face.5", kFxMessageTime:@"clock", kFxAutoVoiceText:@"waveform",
-            kFxAntiRecall:@"arrow.uturn.backward.circle", kFxOwnRecall:@"clock.arrow.circlepath",
-            kFxNoCloseFriend:@"person.2", kFxGiftFree:@"gift", kFxEtiquetteFree:@"star",
-            kFxBlockRead:@"envelope", kFxBlockInput:@"keyboard", kFxBlockScreenshotAudit:@"camera.viewfinder",
-            kFxClearNotif:@"bell.slash", kFxSaveNoWM:@"photo", kFxShareHome:@"person.crop.circle",
-            kFxPickerFree:@"rectangle.stack", kFxSnapUnlock:@"timer", kFxNoSplashAd:@"rectangle.portrait",
-            kFxNoAds:@"nosign", kFxPurifyUI:@"sparkles", kFxNoTeenPopup:@"figure.and.child.holdinghands",
-            kFxMuteMatchBgm:@"speaker.slash", kFxVoiceUnlock:@"mic",
-            kBackupActionKey:@"arrow.up.arrow.down.circle", kFxDebugLog:@"doc.text" };
+        symbols = @{ kSoulDiceEnabled:@"die.face.5", kSoulMessageTime:@"clock", kSoulAutoVoiceText:@"waveform",
+            kSoulAntiRecall:@"arrow.uturn.backward.circle", kSoulOwnRecall:@"clock.arrow.circlepath",
+            kSoulNoCloseFriend:@"person.2", kSoulGiftFree:@"gift", kSoulEtiquetteFree:@"star",
+            kSoulBlockRead:@"envelope", kSoulBlockInput:@"keyboard", kSoulBlockScreenshotAudit:@"camera.viewfinder",
+            kSoulClearNotif:@"bell.slash", kSoulSaveNoWM:@"photo", kSoulShareHome:@"person.crop.circle",
+            kSoulPickerFree:@"rectangle.stack", kSoulSnapUnlock:@"timer", kSoulNoSplashAd:@"rectangle.portrait",
+            kSoulNoAds:@"nosign", kSoulPurifyUI:@"sparkles", kSoulNoTeenPopup:@"figure.and.child.holdinghands",
+            kSoulMuteMatchBgm:@"speaker.slash", kSoulVoiceUnlock:@"mic",
+            kBackupActionKey:@"arrow.up.arrow.down.circle", kSoulDebugLog:@"doc.text" };
     });
     return symbols[key] ?: @"circle";
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    SFXOption *item = self.sections[path.section][path.row];
+    STOption *item = self.sections[path.section][path.row];
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     UIListContentConfiguration *label = [UIListContentConfiguration subtitleCellConfiguration];
     label.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, 16, 12, 16);
@@ -334,7 +334,7 @@ static NSString *IconForOption(NSString *key) {
     label.image = OptionBadgeImage(IconForOption(item.key), self.traitCollection);
     label.imageToTextPadding = 12;
     cell.backgroundColor = CardColor();
-    if ([item.key isEqual:kFxMessageTime]) {
+    if ([item.key isEqual:kSoulMessageTime]) {
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         label.secondaryText = Enabled(item) ? SoulFormatTime(NSDate.date, SoulTimeStyle()) : @"关闭";
         label.secondaryTextProperties.font = Enabled(item)
@@ -345,7 +345,7 @@ static NSString *IconForOption(NSString *key) {
         cell.contentConfiguration = label;
         return cell;
     }
-    if ([item.key isEqual:kFxPurifyUI]) {
+    if ([item.key isEqual:kSoulPurifyUI]) {
         cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         label.secondaryText = Enabled(item) ? @"开启 · 点击自定义" : @"关闭";
         label.secondaryTextProperties.font = [UIFont systemFontOfSize:12.5];
@@ -374,7 +374,7 @@ static NSString *IconForOption(NSString *key) {
     UISwitch *toggle = [UISwitch new];
     toggle.accessibilityLabel = item.title;
     toggle.accessibilityHint = item.hint;
-    toggle.onTintColor = SFXPalette(0x00b4a2, 0x00a896);
+    toggle.onTintColor = STPalette(0x00b4a2, 0x00a896);
     toggle.transform = CGAffineTransformMakeScale(0.92, 0.92);
     toggle.on = Enabled(item);
     [toggle addAction:[UIAction actionWithHandler:^(UIAction *action) {
@@ -389,24 +389,24 @@ static NSString *IconForOption(NSString *key) {
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
-    SFXOption *item = self.sections[path.section][path.row];
+    STOption *item = self.sections[path.section][path.row];
     UITableViewController *next = nil;
-    if ([item.key isEqual:kFxMessageTime]) {
-        next = [[SFXTimeOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
-    } else if ([item.key isEqual:kFxPurifyUI]) {
-        next = [[SFXPurifyOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    if ([item.key isEqual:kSoulMessageTime]) {
+        next = [[STTimeOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    } else if ([item.key isEqual:kSoulPurifyUI]) {
+        next = [[STPurifyOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
     } else if ([item.key isEqual:kBackupActionKey]) {
-        next = [[SFXBackupOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
+        next = [[STBackupOptions alloc] initWithStyle:UITableViewStyleInsetGrouped];
     }
     if (!next) return;
     [self.search resignFirstResponder];
-    [(id<SFXPanelRouting>)self.parentViewController showPage:next];
+    [(id<STPanelRouting>)self.parentViewController showPage:next];
 }
 @end
 
 // The backdrop is a sibling behind the floating card. Taps inside the
 // card, including table padding and the search field, never reach it.
-@interface SFXSettingsOverlay : UIViewController <SFXPanelRouting>
+@interface STSettingsOverlay : UIViewController <STPanelRouting>
 @property (strong) UIView *card;
 @property (strong) UIView *cardShadow;
 @property (strong) UILabel *heading;
@@ -422,7 +422,7 @@ static NSString *IconForOption(NSString *key) {
 @property (assign) BOOL didAnimateIn;
 @end
 
-@implementation SFXSettingsOverlay
+@implementation STSettingsOverlay
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.view.backgroundColor = UIColor.clearColor;
@@ -435,7 +435,7 @@ static NSString *IconForOption(NSString *key) {
     [backdrop addTarget:self action:@selector(closePanel) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:backdrop];
 
-    SFXMenu *root = [[SFXMenu alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    STMenu *root = [[STMenu alloc] initWithStyle:UITableViewStyleInsetGrouped];
     self.pages = [NSMutableArray array];
 
     UIView *cardShadow = [UIView new];
@@ -457,7 +457,7 @@ static NSString *IconForOption(NSString *key) {
     card.layer.cornerRadius = 22;
     card.layer.cornerCurve = kCACornerCurveContinuous;
     card.layer.borderWidth = 0.5;
-    card.layer.borderColor = [SFXPalette(0xdce0e6, 0x2f343f) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+    card.layer.borderColor = [STPalette(0xdce0e6, 0x2f343f) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
     card.clipsToBounds = YES;
     card.backgroundColor = PanelColor();
     [self.view addSubview:card];
@@ -672,7 +672,7 @@ static NSString *IconForOption(NSString *key) {
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
-    self.card.layer.borderColor = [SFXPalette(0xdce0e6, 0x2f343f) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
+    self.card.layer.borderColor = [STPalette(0xdce0e6, 0x2f343f) resolvedColorWithTraitCollection:self.traitCollection].CGColor;
 }
 
 - (void)viewDidLayoutSubviews {
@@ -693,8 +693,8 @@ static NSString *IconForOption(NSString *key) {
 }
 
 - (void)toggleSearch {
-    if (![self.pages.lastObject isKindOfClass:SFXMenu.class]) return;
-    SFXMenu *menu = (SFXMenu *)self.pages.lastObject;
+    if (![self.pages.lastObject isKindOfClass:STMenu.class]) return;
+    STMenu *menu = (STMenu *)self.pages.lastObject;
     BOOL opening = menu.search.hidden;
     self.tabs.hidden = opening;
     menu.search.hidden = !opening;
@@ -735,7 +735,7 @@ static NSString *IconForOption(NSString *key) {
     [page.tableView reloadData];
     self.back.hidden = self.pages.count == 1;
 
-    SFXMenu *menu = [page isKindOfClass:SFXMenu.class] ? (SFXMenu *)page : nil;
+    STMenu *menu = [page isKindOfClass:STMenu.class] ? (STMenu *)page : nil;
     self.categoryBar.hidden = (menu == nil);
     self.heading.hidden = (menu != nil);
     self.heading.text = menu ? nil : page.title;
@@ -755,10 +755,10 @@ static NSString *IconForOption(NSString *key) {
     if (count > 1) [self showPage:self.pages[count - 2]];
 }
 
-- (void)buildTabs:(SFXMenu *)menu {
+- (void)buildTabs:(STMenu *)menu {
     for (UIButton *button in self.buttons) [button removeFromSuperview];
     NSMutableArray *buttons = [NSMutableArray array];
-    for (SFXGroup *group in menu.groups) {
+    for (STGroup *group in menu.groups) {
         UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
         config.imagePlacement = NSDirectionalRectEdgeTop;
         config.imagePadding = 3.5;
@@ -786,11 +786,11 @@ static NSString *IconForOption(NSString *key) {
     [self highlightTab:menu];
 }
 
-- (void)highlightTab:(SFXMenu *)menu {
+- (void)highlightTab:(STMenu *)menu {
     for (UIButton *button in self.buttons) {
-        SFXGroup *group = menu.groups[button.tag];
+        STGroup *group = menu.groups[button.tag];
         BOOL active = group == menu.detail;
-        button.backgroundColor = active ? SFXPalette(0xffffff, 0x343a46) : UIColor.clearColor;
+        button.backgroundColor = active ? STPalette(0xffffff, 0x343a46) : UIColor.clearColor;
         button.layer.shadowOpacity = active ? 0.08 : 0.0;
         UIButtonConfiguration *config = button.configuration;
         config.baseForegroundColor = active ? AccentColor() : UIColor.secondaryLabelColor;
@@ -806,8 +806,8 @@ static NSString *IconForOption(NSString *key) {
 }
 
 - (void)selectTab:(UIButton *)sender {
-    if (![self.pages.lastObject isKindOfClass:SFXMenu.class]) return;
-    SFXMenu *menu = (SFXMenu *)self.pages.lastObject;
+    if (![self.pages.lastObject isKindOfClass:STMenu.class]) return;
+    STMenu *menu = (STMenu *)self.pages.lastObject;
     if (!menu.detail || sender.tag >= (NSInteger)menu.groups.count) return;
     [menu.search resignFirstResponder];
     menu.search.text = @"";
@@ -837,8 +837,8 @@ static NSString *IconForOption(NSString *key) {
 
 static void PresentSettings(UIViewController *vc) {
     if (!vc || !vc.view.window || vc.presentedViewController || vc.isBeingDismissed) return;
-    if ([vc isKindOfClass:SFXSettingsOverlay.class]) return;
-    SFXSettingsOverlay *overlay = [SFXSettingsOverlay new];
+    if ([vc isKindOfClass:STSettingsOverlay.class]) return;
+    STSettingsOverlay *overlay = [STSettingsOverlay new];
     overlay.overrideUserInterfaceStyle = SoulAppDark() ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
     overlay.modalPresentationStyle = UIModalPresentationOverFullScreen;
     overlay.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
@@ -857,12 +857,12 @@ void SoulPresentSettings(UIViewController *vc) {
 
 static char tabLongPressHelperKey;
 
-@interface SFXTabBarLongPressHelper : NSObject <UIGestureRecognizerDelegate>
+@interface STTabBarLongPressHelper : NSObject <UIGestureRecognizerDelegate>
 @property (weak) UITabBarController *tabController;
 @property (weak) UILongPressGestureRecognizer *gesture;
 @end
 
-@implementation SFXTabBarLongPressHelper
+@implementation STTabBarLongPressHelper
 - (void)handleLongPress:(UILongPressGestureRecognizer *)gr {
     if (gr.state != UIGestureRecognizerStateBegan) return;
     UIView *bar = gr.view ?: self.tabController.tabBar;
@@ -885,12 +885,12 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 
 static void InstallTabBarLongPressOnView(UIView *bar, UITabBarController *tabVC) {
     if (!bar || ![bar isKindOfClass:UIView.class]) return;
-    SFXTabBarLongPressHelper *helper = objc_getAssociatedObject(bar, &tabLongPressHelperKey);
+    STTabBarLongPressHelper *helper = objc_getAssociatedObject(bar, &tabLongPressHelperKey);
     if (helper && helper.gesture.view == bar) {
         helper.tabController = tabVC;
         return;
     }
-    helper = [SFXTabBarLongPressHelper new];
+    helper = [STTabBarLongPressHelper new];
     helper.tabController = tabVC;
     UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:helper action:@selector(handleLongPress:)];
     lp.minimumPressDuration = 0.45;
@@ -925,14 +925,14 @@ void SoulInstallTabLongPress(UITabBarController *tabVC) {
 static char entryKey;
 
 // Keep the hit area limited to the button. The web page receives all other touches.
-@interface SFXFloatingEntry : UIButton
+@interface STFloatingEntry : UIButton
 @property (weak) UIViewController *owner;
 @property (strong) NSLayoutConstraint *horizontal;
 @property (strong) NSLayoutConstraint *vertical;
 @property CGPoint dragOrigin;
 @end
 
-@implementation SFXFloatingEntry
+@implementation STFloatingEntry
 - (void)openMenu {
     PresentSettings(self.owner);
 }
@@ -985,7 +985,7 @@ static char entryKey;
 @end
 
 void SoulRemoveEntry(UIViewController *vc) {
-    SFXFloatingEntry *button = objc_getAssociatedObject(vc, &entryKey);
+    STFloatingEntry *button = objc_getAssociatedObject(vc, &entryKey);
     [button removeFromSuperview];
     objc_setAssociatedObject(vc, &entryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -993,13 +993,13 @@ void SoulRemoveEntry(UIViewController *vc) {
 void SoulInstallEntry(UIViewController *vc) {
     if (!vc) return;
     UIView *host = vc.view;
-    SFXFloatingEntry *button = objc_getAssociatedObject(vc, &entryKey);
+    STFloatingEntry *button = objc_getAssociatedObject(vc, &entryKey);
     if (button.superview == host) {
         [host bringSubviewToFront:button];
         return;
     }
     [button removeFromSuperview];
-    button = [[SFXFloatingEntry alloc] initWithFrame:CGRectZero];
+    button = [[STFloatingEntry alloc] initWithFrame:CGRectZero];
     button.owner = vc;
     button.translatesAutoresizingMaskIntoConstraints = NO;
     [button setImage:Orbit(46) forState:UIControlStateNormal];

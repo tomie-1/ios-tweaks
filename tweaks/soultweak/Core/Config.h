@@ -1,51 +1,48 @@
 #import <Foundation/Foundation.h>
 
-// 统一命名：soulfx_<功能>（不带版本后缀；改名走 SoulCfgMigrate 迁移）
-extern NSString * const kDiceEnabledKey;
-extern NSString * const kRecallBlockedKey;
-extern NSString * const kLegacyRecallBlockedKey;
+// 配置键（常规无前缀命名；旧版 soulfx_* / soul_fx_*_v1 启动时自动迁移）
+extern NSString * const kSoulDiceEnabled;
+extern NSString * const kSoulRecallBlocked;
+extern NSString * const kSoulLegacyRecallBlocked;
 
-extern NSString * const kFxSnapUnlock;
-extern NSString * const kFxSaveNoWM;
-extern NSString * const kFxShareHome;
-extern NSString * const kFxAntiRecall;
-extern NSString * const kFxOwnRecall;
-extern NSString * const kFxMuteMatchBgm;
-extern NSString * const kFxBlockInput;
-extern NSString * const kFxGiftFree;
-extern NSString * const kFxEtiquetteFree;
-extern NSString * const kFxDebugLog;
+extern NSString * const kSoulSnapUnlock;
+extern NSString * const kSoulSaveNoWM;
+extern NSString * const kSoulShareHome;
+extern NSString * const kSoulAntiRecall;
+extern NSString * const kSoulOwnRecall;
+extern NSString * const kSoulMuteMatchBgm;
+extern NSString * const kSoulBlockInput;
+extern NSString * const kSoulGiftFree;
+extern NSString * const kSoulEtiquetteFree;
+extern NSString * const kSoulDebugLog;
 
-// —— 2026-10-08 新增批次 ——
-extern NSString * const kFxPickerFree;
-extern NSString * const kFxNoSplashAd;
-extern NSString * const kFxNoTeenPopup;
-extern NSString * const kFxNoAds;
-extern NSString * const kFxAutoVoiceText;
-extern NSString * const kFxBlockRead;
-extern NSString * const kFxNoCloseFriend;
-extern NSString * const kFxClearNotif;
-extern NSString * const kFxVoiceUnlock;
-extern NSString * const kFxPurifyUI;
-extern NSString * const kFxPurifyGlobalPopup;
-extern NSString * const kFxPurifyFloatingBall;
-extern NSString * const kFxPurifyChatGuide;
-extern NSString * const kFxPurifyTunTun;
-extern NSString * const kFxPurifyLuckyBag;
-extern NSString * const kFxPurifyFollowRooms;
-extern NSString * const kFxPurifyCardParty;
-extern NSString * const kFxPurifyCardMask;
-extern NSString * const kFxPurifyCardTavern;
-extern NSString * const kFxPurifyCardLoveBell;
-extern NSString * const kFxPurifyCardGroup;
-extern NSString * const kFxPurifyCardCampus;
-extern NSString * const kFxPurifyCardLab;
-extern NSString * const kFxPurifyCardVoice;
-extern NSString * const kFxPurifyCardSoul;
-extern NSString * const kFxBlockScreenshotAudit;
+extern NSString * const kSoulPickerFree;
+extern NSString * const kSoulNoSplashAd;
+extern NSString * const kSoulNoTeenPopup;
+extern NSString * const kSoulNoAds;
+extern NSString * const kSoulAutoVoiceText;
+extern NSString * const kSoulBlockRead;
+extern NSString * const kSoulNoCloseFriend;
+extern NSString * const kSoulClearNotif;
+extern NSString * const kSoulVoiceUnlock;
+extern NSString * const kSoulPurifyUI;
+extern NSString * const kSoulPurifyGlobalPopup;
+extern NSString * const kSoulPurifyFloatingBall;
+extern NSString * const kSoulPurifyChatGuide;
+extern NSString * const kSoulPurifyTunTun;
+extern NSString * const kSoulPurifyLuckyBag;
+extern NSString * const kSoulPurifyFollowRooms;
+extern NSString * const kSoulPurifyCardParty;
+extern NSString * const kSoulPurifyCardMask;
+extern NSString * const kSoulPurifyCardTavern;
+extern NSString * const kSoulPurifyCardLoveBell;
+extern NSString * const kSoulPurifyCardExplore;
+extern NSString * const kSoulPurifyCardVoice;
+extern NSString * const kSoulPurifyCardSoul;
+extern NSString * const kSoulBlockScreenshotAudit;
 extern NSString * const kSoulConfigDidImportNotification;
 
-NSString *SoulFXPath(NSString *name);
+NSString *SoulDataPath(NSString *name);
 BOOL SoulDef(NSString *key);
 BOOL SoulPurifyItemOn(NSString *key, BOOL defaultOn);
 BOOL SoulPurifyStoredOn(NSString *key, BOOL defaultOn);
@@ -60,7 +57,7 @@ typedef NS_ENUM(NSInteger, SoulTimeScopeMode) {
     SoulTimeScopeFull = 2,
 };
 
-extern NSString * const kFxMessageTime;
+extern NSString * const kSoulMessageTime;
 extern const NSInteger kSoulTimeStyleCustom;
 NSInteger SoulTimeStyle(void);
 void SoulSetTimeStyle(NSInteger style);

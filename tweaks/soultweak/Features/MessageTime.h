@@ -14,11 +14,11 @@ void SoulApplyTimeBarCell(UIView *cell, id model);
 BOOL SoulShouldHideNativeTimeBar(void);
 
 // Shared private-chat cell geometry helpers for timestamps and anti-recall badges.
-SFXBounds SoulBoundsInView(UIView *view, UIView *cell);
+STBounds SoulBoundsInView(UIView *view, UIView *cell);
 BOOL SoulCellIsCard(UIView *cell);
 BOOL SoulCellFromMine(UIView *cell, UIView *anchor, BOOL *fromMine);
 UIView *SoulMessageAnchorView(UIView *cell, BOOL mine, UIView *fallback);
 UIView *SoulCellAvatarView(UIView *cell);
 UIView *SoulCardFooterView(UIView *cell, UIView *anchor);
-int SoulCollectRowObstacles(UIView *cell, UIView *anchor, SFXBounds *out, int limit);
-int SoulCollectFooterObstacles(UIView *cell, UIView *footer, SFXBounds *out, int limit);
+int SoulCollectRowObstacles(UIView *cell, UIView *anchor, STBounds *out, int limit);
+int SoulCollectFooterObstacles(UIView *cell, UIView *footer, STBounds *out, int limit);

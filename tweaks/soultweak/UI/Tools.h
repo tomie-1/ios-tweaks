@@ -1,10 +1,10 @@
 #import <UIKit/UIKit.h>
 
-@interface SFXTimeOptions : UITableViewController
+@interface STTimeOptions : UITableViewController
 @end
 
-@interface SFXPurifyOptions : UITableViewController
+@interface STPurifyOptions : UITableViewController
 @end
 
-@interface SFXBackupOptions : UITableViewController
+@interface STBackupOptions : UITableViewController
 @end
