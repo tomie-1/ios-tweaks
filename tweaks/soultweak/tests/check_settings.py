@@ -13,7 +13,7 @@ menu = read("UI/Menu.m")
 rows = re.findall(r'Option\(@"([^"]+)", (\w+), @"[^"]+", @"[^"]*"\)', menu)
 assert all(key != "nil" for _, key in rows)
 assert "兼容性检测" not in menu and "实验功能" not in menu
-assert "SFXDiagnostics" not in read("UI/Tools.m")
+assert "STDiagnostics" not in read("UI/Tools.m")
 assert "SoulRegistrationStatus" not in read("SoulTweak.m")
 assert "NSDirectionalRectEdgeTop" in menu and "systemFontOfSize:10" in menu
 assert re.findall(r'Group\(@"([^"]+)"', menu) == ["聊天", "状态", "分享", "广告", "其他"]
@@ -38,7 +38,7 @@ assert "colorWithWhite:0 alpha:0.52" in menu and "UIModalPresentationOverFullScr
 assert "safe.leadingAnchor constant:11" in menu and "safe.trailingAnchor constant:-11" in menu
 assert "toggleSearch" in menu and "magnifyingglass" in menu and "tabs.layer.cornerRadius = 29" in menu
 assert "self.tableView.tableHeaderView = self.search" not in menu
-assert menu.count("[[SFXMenu alloc]") == 1
+assert menu.count("[[STMenu alloc]") == 1
 assert "self.detail = self.groups.firstObject;" in menu
 assert "append(group.section, group)" not in menu and "Tile(" not in menu
 assert "tabs.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor" in menu
@@ -61,9 +61,10 @@ assert "object_getClass(msg) != gTimestampOwner" in main
 assert "gOwnRecallHookedClasses" not in main
 assert "@synchronized (SoulLogMonitor())" in read("Core/Config.m")
 logger = read("Core/Logger.m")
-assert logger.index("@synchronized (SoulLogMonitor())") < logger.index("!SoulDef(kFxDebugLog)") < logger.index("NSLog(")
-keys = dict(re.findall(r'const (\w+)\s*=\s*@"soulfx_([^"]+)"', read("Core/Config.m")))
+assert logger.index("@synchronized (SoulLogMonitor())") < logger.index("!SoulDef(kSoulDebugLog)") < logger.index("NSLog(")
+keys = dict(re.findall(r'const (kSoul\w+)\s*=\s*@"([^"]+)"', read("Core/Config.m")))
 assert len(rows) == len({keys[key] for _, key in rows}) == 23
+assert all(not keys[key].startswith("soulfx_") for _, key in rows)
 assert "kFxAutoRead" not in menu and "kFxAutoRead" not in main and "SoulInstallAutoReadHooks" not in main
 assert "SoulDef(item.key)" in menu
 assert "SoulRemoveTime(cell);" in main and "originalTimeReuse(cell, cmd);" in main
@@ -76,9 +77,9 @@ assert "SOPrivateShareUserCardCell" in main and "UpdateProfileTime" in main
 assert "SoulRemoveRecallBadge(cell);" in main and "SoulRenderRecallBadge(" in main
 assert "SoulHookRecallCellLayout" not in main
 badge_code = read("Features/RecallBadge.m")
-assert "SFXRecallBadgeFrame(" in badge_code and "SoulCellAvatarView(" in badge_code and '@"已撤回"' in badge_code
-assert "SFXCardTimeFrame(" in time_code and '"_bottomView"' in time_code
-assert "SFXTimeFrame(" in time_code and "CGRect slots[]" not in time_code
+assert "STRecallBadgeFrame(" in badge_code and "SoulCellAvatarView(" in badge_code and '@"已撤回"' in badge_code
+assert "STCardTimeFrame(" in time_code and '"_bottomView"' in time_code
+assert "STTimeFrame(" in time_code and "CGRect slots[]" not in time_code
 assert "HH:mm:ss" in time_code and "yyyy-MM-dd HH:mm" in time_code and "yyyy-MM-dd HH:mm:ss" in time_code
 assert "SOChatTimeTableViewCell" in main and "ProcessTimeBarLayouts" in main and "TimeBarAwareCellHeight" in main
 assert "SoulHideNativeTimeBar" in read("UI/Tools.m")
@@ -93,6 +94,7 @@ assert "SOGlobalPopupViewManager" in ad_code and "SOFurionHandler25" in ad_code
 assert "SoulPlanetConfig" in ad_code and "SoulPlanetCardModel" in ad_code and "FilterPlanetCoreCards" in ad_code
 assert "SoulPlanetSixCardConfigModel" in ad_code and "slotIndexForCard:fallbackIndex:" in ad_code
 assert "SoulPlanetCardConfig" in ad_code and "FilterPlanetSubCards" in ad_code
+assert "kSoulPurifyCardExplore" in ad_code
 audit_code = read("Features/ScreenshotAudit.m")
 assert "SOPCScreenshotAuditManager" in audit_code and "handleScreenshot" in audit_code
 notif_code = read("Features/Notifications.m")
@@ -100,15 +102,15 @@ assert "UIApplicationWillEnterForegroundNotification" in notif_code and "UIAppli
 cfg_code = read("Core/Config.m")
 assert "SoulExportConfigJSON" in cfg_code and "SoulImportConfigJSON" in cfg_code and "SoulValidateTimePattern" in cfg_code
 tools_code = read("UI/Tools.m")
-assert "SFXBackupOptions" in tools_code and "SFXPurifyOptions" in tools_code and "promptCustomTimePattern" in tools_code
+assert "STBackupOptions" in tools_code and "STPurifyOptions" in tools_code and "promptCustomTimePattern" in tools_code
 sysnotice_code = read("Features/SystemNoticeLayoutFix.m")
 assert "_TtC12SoulChatList20SoulSystemNoticeCell" in sysnotice_code and "SoulSingleLineHeightCap" in sysnotice_code
 snap_code = read("Features/SnapUnlock.m")
 assert "SOSnapshotCountdownView" in snap_code and "videoPlayerCurrentDidPlayCompleted:" in snap_code
 assert "UISaveVideoAtPathToSavedPhotosAlbum" in snap_code and "UIImageWriteToSavedPhotosAlbum" in snap_code
-assert "SoulDef(kFxOwnRecall)" in read("SoulTweak.m")
+assert "SoulDef(kSoulOwnRecall)" in read("SoulTweak.m")
 assert [row for row in rows if "日志" in row[0] or "log" in keys[row[1]]] == [
-    ("调试日志", "kFxDebugLog")
+    ("调试日志", "kSoulDebugLog")
 ]
 review = read("ANDROID_REVIEW.md")
 for title, key in rows:
@@ -116,13 +118,13 @@ for title, key in rows:
     value = "关"
     assert f"|{title}|{keys[key]}|{value}|" in read("FEATURES.md"), title
 
-assert "if (SoulDef(kFxDebugLog)) SoulWriteLog" in read("Core/Logger.h")
-assert not re.search(r'@"[^"]+"\s*:\s*kFxDebugLog', read("Core/Config.m"))
+assert "if (SoulDef(kSoulDebugLog)) SoulWriteLog" in read("Core/Logger.h")
+assert not re.search(r'@"[^"]+"\s*:\s*kSoulDebugLog', read("Core/Config.m").split("SoulLegacyKeyMap")[0])
 for file in ROOT.rglob("*.m"):
     source = file.read_text(encoding="utf-8")
     assert file.relative_to(ROOT).as_posix() in read("tweak.env"), file
     if file != ROOT / "Core/Logger.m":
-        assert not re.search(r'\b(NSLog|os_log|SoulWriteLog)\s*\(|@"soulfx\.log"', source), file
+        assert not re.search(r'\b(NSLog|os_log|SoulWriteLog)\s*\(|@"soultweak\.log"|@"soulfx\.log"', source), file
     for call in re.findall(r"SoulLog\((.*?)\);", source, re.S):
         assert not re.search(r"absoluteString|HTTPBody|msgId|\bmid\b|url=|body=|RESP ", call), call
-print("OK: 23 settings, documented defaults, single opt-in logger")
+print("OK: 23 settings, documented defaults, clean keys, single opt-in logger")

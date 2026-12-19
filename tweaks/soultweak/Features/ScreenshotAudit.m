@@ -7,7 +7,7 @@ static void (*gOrigHandleScreenshot)(id, SEL);
 static void (*gOrigPresentPendingAudit)(id, SEL);
 
 static void HookHandleScreenshot(id self, SEL _cmd) {
-    if (SoulDef(kFxBlockScreenshotAudit)) {
+    if (SoulDef(kSoulBlockScreenshotAudit)) {
         SoulLog(@"screenshot-audit: handleScreenshot suppressed");
         return;
     }
@@ -15,7 +15,7 @@ static void HookHandleScreenshot(id self, SEL _cmd) {
 }
 
 static void HookPresentPendingAudit(id self, SEL _cmd) {
-    if (SoulDef(kFxBlockScreenshotAudit)) {
+    if (SoulDef(kSoulBlockScreenshotAudit)) {
         SoulLog(@"screenshot-audit: presentPendingAudit suppressed");
         return;
     }

@@ -112,23 +112,23 @@ BOOL SoulRenderRecallBadge(UIView *cell, UIView *fallbackBubble, BOOL blocked) {
     CGFloat w = ceil(textSize.width) + 2.0;
     CGFloat h = ceil(label.font.lineHeight);
 
-    SFXBounds anchorRect = SoulBoundsInView(anchor, cell);
+    STBounds anchorRect = SoulBoundsInView(anchor, cell);
     UIView *avatar = SoulCellAvatarView(cell);
     BOOL hasAvatar = avatar != nil && avatar != anchor;
-    SFXBounds avatarRect = hasAvatar ? SoulBoundsInView(avatar, cell) : (SFXBounds){0, 0, 0, 0};
+    STBounds avatarRect = hasAvatar ? SoulBoundsInView(avatar, cell) : (STBounds){0, 0, 0, 0};
 
     UIView *footer = SoulCardFooterView(cell, anchor);
     BOOL hasFooter = footer != nil;
-    SFXBounds footerRect = hasFooter ? SoulBoundsInView(footer, cell) : (SFXBounds){0, 0, 0, 0};
+    STBounds footerRect = hasFooter ? SoulBoundsInView(footer, cell) : (STBounds){0, 0, 0, 0};
 
-    SFXBounds footerObstacles[16];
+    STBounds footerObstacles[16];
     int footerCount = hasFooter ? SoulCollectFooterObstacles(cell, footer, footerObstacles, 16) : 0;
 
-    SFXBounds rowObstacles[16];
+    STBounds rowObstacles[16];
     int rowCount = SoulCollectRowObstacles(cell, anchor, rowObstacles, 16);
 
-    SFXBounds f = {0};
-    BOOL fits = SFXRecallBadgeFrame(anchorRect, avatarRect, hasAvatar,
+    STBounds f = {0};
+    BOOL fits = STRecallBadgeFrame(anchorRect, avatarRect, hasAvatar,
                                     footerRect, hasFooter, mine,
                                     rowW, rowH, w, h,
                                     footerObstacles, footerCount,

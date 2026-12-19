@@ -84,7 +84,7 @@ static UILabel *TimeBarLabel(UIView *cell) {
 }
 
 BOOL SoulShouldHideNativeTimeBar(void) {
-    return SoulDef(kFxMessageTime) && SoulTimeScope() != SoulTimeScopeBarOnly && SoulHideNativeTimeBar();
+    return SoulDef(kSoulMessageTime) && SoulTimeScope() != SoulTimeScopeBarOnly && SoulHideNativeTimeBar();
 }
 
 static void RestoreTimeBarClips(UIView *cell) {
@@ -110,7 +110,7 @@ static void UpdateTimeBarLabel(UIView *cell) {
     RestoreTimeBarClips(cell);
     NSNumber *stamp = objc_getAssociatedObject(cell, &timeBarStampKey);
     NSString *orig = objc_getAssociatedObject(cell, &timeBarOrigTextKey);
-    if (!SoulDef(kFxMessageTime) || ![stamp isKindOfClass:NSNumber.class]) {
+    if (!SoulDef(kSoulMessageTime) || ![stamp isKindOfClass:NSNumber.class]) {
         if (orig && ![label.text isEqualToString:orig]) label.text = orig;
         return;
     }
@@ -239,12 +239,12 @@ static UIView *TimeAnchor(UIView *cell, BOOL mine, UIView *fallback) {
     return best;
 }
 
-SFXBounds SoulBoundsInView(UIView *view, UIView *cell) {
+STBounds SoulBoundsInView(UIView *view, UIView *cell) {
     CGRect r = [view convertRect:view.bounds toView:cell];
-    return (SFXBounds){r.origin.x, r.origin.y, r.size.width, r.size.height};
+    return (STBounds){r.origin.x, r.origin.y, r.size.width, r.size.height};
 }
 
-static SFXBounds BoundsInCell(UIView *view, UIView *cell) {
+static STBounds BoundsInCell(UIView *view, UIView *cell) {
     return SoulBoundsInView(view, cell);
 }
 
@@ -292,7 +292,7 @@ UIView *SoulCardFooterView(UIView *cell, UIView *anchor) {
     return (footer && [footer isDescendantOfView:anchor]) ? footer : nil;
 }
 
-int SoulCollectRowObstacles(UIView *cell, UIView *anchor, SFXBounds *out, int limit) {
+int SoulCollectRowObstacles(UIView *cell, UIView *anchor, STBounds *out, int limit) {
     static const char *excluded[] = {"_readImage", "_messageStatusImage", "_messagesendingImage",
         "_headPortraitView", "_selectModeView", "_msgFromTailView", "_leftEditBtn"};
     int count = 0;
@@ -303,7 +303,7 @@ int SoulCollectRowObstacles(UIView *cell, UIView *anchor, SFXBounds *out, int li
     return count;
 }
 
-int SoulCollectFooterObstacles(UIView *cell, UIView *footer, SFXBounds *out, int limit) {
+int SoulCollectFooterObstacles(UIView *cell, UIView *footer, STBounds *out, int limit) {
     if (!footer || footer.subviews.count > 16) return 0;
     int count = 0;
     for (UIView *child in footer.subviews) {
@@ -321,7 +321,7 @@ int SoulCollectFooterObstacles(UIView *cell, UIView *footer, SFXBounds *out, int
         }
         if (bounds.size.width < 1 || bounds.size.height < 1) continue;
         CGRect r = [child convertRect:bounds toView:cell];
-        out[count++] = (SFXBounds){r.origin.x, r.origin.y, r.size.width, r.size.height};
+        out[count++] = (STBounds){r.origin.x, r.origin.y, r.size.width, r.size.height};
     }
     return count;
 }
@@ -376,12 +376,12 @@ void SoulRenderTime(UIView *cell, UIView *bubble, UIView *badge) {
     NSString *text = (scope == SoulTimeScopeCompact && !isCard)
         ? SoulFormatCompactTime(date, style)
         : SoulFormatTime(date, style);
-    SFXBounds message = BoundsInCell(anchor, cell);
-    SFXBounds obstacles[24];
+    STBounds message = BoundsInCell(anchor, cell);
+    STBounds obstacles[24];
     int count = SoulCollectRowObstacles(cell, anchor, obstacles, 16);
     if (badge && !badge.hidden) obstacles[count++] = BoundsInCell(badge, cell);
     UIView *footer = SoulCardFooterView(cell, anchor);
-    SFXBounds footerRect = {0};
+    STBounds footerRect = {0};
     if (footer) {
         footerRect = BoundsInCell(footer, cell);
         count += SoulCollectFooterObstacles(cell, footer, obstacles + count, 24 - count);
@@ -398,11 +398,11 @@ void SoulRenderTime(UIView *cell, UIView *bubble, UIView *badge) {
                 w = MAX(w, [part sizeWithAttributes:@{NSFontAttributeName:label.font}].width);
             size = CGSizeMake(w, 2*ceil(label.font.lineHeight));
         }
-        SFXBounds f;
+        STBounds f;
         CGFloat w = ceil(size.width)+1, h = ceil(size.height);
         BOOL fits = attempt < 2
-            ? SFXTimeFrame(message, mine, cell.bounds.size.width, cell.bounds.size.height, w, h, obstacles, count, &f)
-            : SFXCardTimeFrame(message, footerRect, mine, cell.bounds.size.width, cell.bounds.size.height, w, h, obstacles, count, &f);
+            ? STTimeFrame(message, mine, cell.bounds.size.width, cell.bounds.size.height, w, h, obstacles, count, &f)
+            : STCardTimeFrame(message, footerRect, mine, cell.bounds.size.width, cell.bounds.size.height, w, h, obstacles, count, &f);
         if (!fits) continue;
         if (![label.text isEqualToString:display]) {
             label.numberOfLines = twoLines ? 2 : 1;

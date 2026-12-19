@@ -56,7 +56,7 @@ static void ShowNoticeAlert(UIViewController *vc, NSString *title, NSString *mes
 
 #pragma mark - 消息时间选项（含自定义格式）
 
-@implementation SFXTimeOptions
+@implementation STTimeOptions
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"消息时间";
@@ -64,7 +64,7 @@ static void ShowNoticeAlert(UIViewController *vc, NSString *title, NSString *mes
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
-    if (!SoulDef(kFxMessageTime)) return 1;
+    if (!SoulDef(kSoulMessageTime)) return 1;
     return SoulTimeScope() == SoulTimeScopeBarOnly ? 2 : 3;
 }
 
@@ -102,7 +102,7 @@ static void ShowNoticeAlert(UIViewController *vc, NSString *title, NSString *mes
             return;
         }
         SoulSetTimeStyle(kSoulTimeStyleCustom);
-        SoulSetDef(kFxMessageTime, YES);
+        SoulSetDef(kSoulMessageTime, YES);
         SoulRefreshTimeCells();
         [weakSelf.tableView reloadData];
     }]];
@@ -119,7 +119,7 @@ static void ShowNoticeAlert(UIViewController *vc, NSString *title, NSString *mes
     if (path.section == 0) {
         NSInteger presetCount = (NSInteger)SoulTimePatterns().count;
         NSInteger customRow = 1 + presetCount;
-        NSInteger selected = SoulDef(kFxMessageTime) ? SoulTimeStyle() + 1 : 0;
+        NSInteger selected = SoulDef(kSoulMessageTime) ? SoulTimeStyle() + 1 : 0;
         BOOL active = (path.row == selected);
         if (path.row == 0) {
             content.text = @"关闭";
@@ -193,7 +193,7 @@ static void ShowNoticeAlert(UIViewController *vc, NSString *title, NSString *mes
             return;
         }
         if (path.row > 0) SoulSetTimeStyle(path.row - 1);
-        SoulSetDef(kFxMessageTime, path.row > 0);
+        SoulSetDef(kSoulMessageTime, path.row > 0);
     } else if (path.section == 1) {
         SoulSetTimeScope((SoulTimeScopeMode)path.row);
     } else {
@@ -208,7 +208,7 @@ static void ShowNoticeAlert(UIViewController *vc, NSString *title, NSString *mes
 
 #pragma mark - 界面净化分项设置（含星球卡片自定义与自动重排）
 
-@implementation SFXPurifyOptions
+@implementation STPurifyOptions
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"界面净化";
@@ -217,31 +217,29 @@ static void ShowNoticeAlert(UIViewController *vc, NSString *title, NSString *mes
 
 static NSArray<NSArray *> *PurifyGeneralRows(void) {
     return @[
-        @[@"隐藏全局活动与引导弹窗", kFxPurifyGlobalPopup, @YES, @"拦截全局活动弹窗与 Furion 卡片引导"],
-        @[@"隐藏广场活动悬浮球", kFxPurifyFloatingBall, @YES, @"隐藏广场右下角活动挂件"],
-        @[@"隐藏聊天页顶部推荐引导", kFxPurifyChatGuide, @YES, @"隐藏聊天列表顶部推荐横幅"],
-        @[@"隐藏长按「问问豚豚」", kFxPurifyTunTun, @YES, @"精简私聊消息长按菜单"],
-        @[@"隐藏星球福袋与红点", kFxPurifyLuckyBag, @YES, @"隐藏星球页福袋入口与红点提醒"],
-        @[@"隐藏广场关注页语聊房", kFxPurifyFollowRooms, @YES, @"移除关注页穿插的语聊房卡片"]
+        @[@"隐藏全局活动与引导弹窗", kSoulPurifyGlobalPopup, @YES, @"拦截全局活动弹窗与 Furion 卡片引导"],
+        @[@"隐藏广场活动悬浮球", kSoulPurifyFloatingBall, @YES, @"隐藏广场右下角活动挂件"],
+        @[@"隐藏聊天页顶部推荐引导", kSoulPurifyChatGuide, @YES, @"隐藏聊天列表顶部推荐横幅"],
+        @[@"隐藏长按「问问豚豚」", kSoulPurifyTunTun, @YES, @"精简私聊消息长按菜单"],
+        @[@"隐藏星球福袋与红点", kSoulPurifyLuckyBag, @YES, @"隐藏星球页福袋入口与红点提醒"],
+        @[@"隐藏广场关注页语聊房", kSoulPurifyFollowRooms, @YES, @"移除关注页穿插的语聊房卡片"]
     ];
 }
 
 static NSArray<NSArray *> *PurifyPlanetCardRows(void) {
     return @[
-        @[@"隐藏群聊派对", kFxPurifyCardParty, @NO, @"同时关闭星球派对推荐区"],
-        @[@"隐藏萌面匹配", kFxPurifyCardMask, @NO, @""],
-        @[@"隐藏蒙面酒馆", kFxPurifyCardTavern, @NO, @""],
-        @[@"隐藏奇遇铃", kFxPurifyCardLoveBell, @NO, @"支持独立隐藏叠卡中的奇遇铃项"],
-        @[@"隐藏同城群 / 兴趣群组", kFxPurifyCardGroup, @NO, @"隐藏叠卡中的同城群与兴趣群组"],
-        @[@"隐藏校园吧", kFxPurifyCardCampus, @NO, @"隐藏叠卡中的校园吧入口"],
-        @[@"隐藏星球实验室", kFxPurifyCardLab, @NO, @"同时隐藏叠卡实验室项与实验室分区"],
-        @[@"隐藏语音匹配", kFxPurifyCardVoice, @NO, @""],
-        @[@"隐藏灵魂匹配", kFxPurifyCardSoul, @NO, @""]
+        @[@"隐藏群聊派对", kSoulPurifyCardParty, @NO, @"同时关闭星球派对推荐区"],
+        @[@"隐藏萌面匹配", kSoulPurifyCardMask, @NO, @""],
+        @[@"隐藏蒙面酒馆", kSoulPurifyCardTavern, @NO, @""],
+        @[@"隐藏奇遇铃", kSoulPurifyCardLoveBell, @NO, @""],
+        @[@"隐藏探索叠卡", kSoulPurifyCardExplore, @NO, @"隐藏同城群 / 校园吧 / 星球实验室叠卡与实验室分区"],
+        @[@"隐藏语音匹配", kSoulPurifyCardVoice, @NO, @""],
+        @[@"隐藏灵魂匹配", kSoulPurifyCardSoul, @NO, @""]
     ];
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)table {
-    return SoulDef(kFxPurifyUI) ? 3 : 1;
+    return SoulDef(kSoulPurifyUI) ? 3 : 1;
 }
 
 - (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section {
@@ -280,11 +278,11 @@ static NSArray<NSArray *> *PurifyPlanetCardRows(void) {
     if (path.section == 0) {
         content.text = @"启用界面净化";
         content.secondaryText = @"开启后可逐项自定义需要隐藏的界面模块，隐藏星球卡片后自动重排。";
-        toggle.on = SoulDef(kFxPurifyUI);
+        toggle.on = SoulDef(kSoulPurifyUI);
         __weak typeof(self) weakSelf = self;
         [toggle addAction:[UIAction actionWithHandler:^(UIAction *action) {
             UISwitch *sender = action.sender;
-            SoulSetDef(kFxPurifyUI, sender.isOn);
+            SoulSetDef(kSoulPurifyUI, sender.isOn);
             [weakSelf.tableView reloadData];
         }] forControlEvents:UIControlEventValueChanged];
     } else {
@@ -310,7 +308,7 @@ static NSArray<NSArray *> *PurifyPlanetCardRows(void) {
 
 #pragma mark - 配置导入与导出（白名单 JSON）
 
-@implementation SFXBackupOptions
+@implementation STBackupOptions
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"配置导入与导出";

@@ -233,7 +233,7 @@ static NSString *SnapNormalizedVideoExtension(NSURL *url) {
 
 static NSString *SnapPrepareTempVideoCopy(NSString *sourcePath, NSString *ext) {
     if (sourcePath.length == 0) return nil;
-    NSString *name = [NSString stringWithFormat:@"soulfx_snap_%@.%@", NSUUID.UUID.UUIDString, ext ?: @"mp4"];
+    NSString *name = [NSString stringWithFormat:@"soultweak_snap_%@.%@", NSUUID.UUID.UUIDString, ext ?: @"mp4"];
     NSString *dst = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
     NSFileManager *fm = [NSFileManager defaultManager];
     [fm removeItemAtPath:dst error:nil];
@@ -396,7 +396,7 @@ static void (*gSuperSnapViewWillDisappear)(id, SEL, BOOL);
 static void (*gOrigSnapVideoCompleted)(id, SEL, id);
 
 static void SoulSnapDidTakeScreenshot(id self, SEL _cmd) {
-    if (SoulDef(kFxSnapUnlock)) {
+    if (SoulDef(kSoulSnapUnlock)) {
         SoulLog(@"snap: didTakeScreenshot swallowed");
         return;
     }
@@ -404,7 +404,7 @@ static void SoulSnapDidTakeScreenshot(id self, SEL _cmd) {
 }
 
 static void SoulSnapScreenCaptureChanged(id self, SEL _cmd) {
-    if (SoulDef(kFxSnapUnlock)) {
+    if (SoulDef(kSoulSnapUnlock)) {
         SoulLog(@"snap: screenCaptureStatusChanged swallowed");
         return;
     }
@@ -412,7 +412,7 @@ static void SoulSnapScreenCaptureChanged(id self, SEL _cmd) {
 }
 
 static void SoulSnapWillResignActive(id self, SEL _cmd) {
-    if (SoulDef(kFxSnapUnlock)) {
+    if (SoulDef(kSoulSnapUnlock)) {
         SoulLog(@"snap: willResignActive swallowed");
         return;
     }
@@ -421,14 +421,14 @@ static void SoulSnapWillResignActive(id self, SEL _cmd) {
 
 static void SoulSnapViewDidLoad(id self, SEL _cmd) {
     if (gOrigSnapViewDidLoad) gOrigSnapViewDidLoad(self, _cmd);
-    if (!SoulDef(kFxSnapUnlock)) return;
+    if (!SoulDef(kSoulSnapUnlock)) return;
     if ([self isKindOfClass:[UIViewController class]]) {
         SnapAttachSaveButton((UIViewController *)self);
     }
 }
 
 static void SoulSnapViewWillDisappear(id self, SEL _cmd, BOOL animated) {
-    if (SoulDef(kFxSnapUnlock) && [self isKindOfClass:[UIViewController class]]) {
+    if (SoulDef(kSoulSnapUnlock) && [self isKindOfClass:[UIViewController class]]) {
         UIViewController *vc = (UIViewController *)self;
         if (gSuperSnapViewWillDisappear) {
             gSuperSnapViewWillDisappear(self, _cmd, animated);
@@ -445,7 +445,7 @@ static void SoulSnapViewWillDisappear(id self, SEL _cmd, BOOL animated) {
 }
 
 static void SoulSnapVideoCompleted(id self, SEL _cmd, id player) {
-    if (SoulDef(kFxSnapUnlock)) {
+    if (SoulDef(kSoulSnapUnlock)) {
         id targetPlayer = player ?: SnapGetObjIvar(self, "$__lazy_storage_$_videoPlayer");
         if (targetPlayer) SnapCallVoid0(targetPlayer, "replay");
         SoulLog(@"snap: video completed -> replay");
@@ -459,7 +459,7 @@ static void SoulSnapVideoCompleted(id self, SEL _cmd, id player) {
 static void (*gOrigSnapUpdateCountdown)(id, SEL);
 
 static void SoulSnapUpdateCountdown(id self, SEL _cmd) {
-    if (SoulDef(kFxSnapUnlock)) {
+    if (SoulDef(kSoulSnapUnlock)) {
         SnapInvalidateCountdownTimer(self);
         if ([self isKindOfClass:[UIView class]]) {
             ((UIView *)self).hidden = YES;
@@ -481,7 +481,7 @@ static void (*gOrigSnapRecallSched)(id, SEL, id, double, id, id);
 static void (*gOrigSnapRecallSend)(id, SEL, id, id);
 
 static void SoulHookSnapScheduleBurn(id s, SEL c, id msgId, double delay, id block) {
-    if (SoulDef(kFxSnapUnlock)) {
+    if (SoulDef(kSoulSnapUnlock)) {
         SoulLog(@"snap: burn timer canceled");
         return;
     }
@@ -489,12 +489,12 @@ static void SoulHookSnapScheduleBurn(id s, SEL c, id msgId, double delay, id blo
 }
 
 static BOOL SoulHookSnapShouldBurn(id s, SEL c, long scene) {
-    if (SoulDef(kFxSnapUnlock)) return NO;
+    if (SoulDef(kSoulSnapUnlock)) return NO;
     return gOrigSnapShouldBurn ? gOrigSnapShouldBurn(s, c, scene) : NO;
 }
 
 static void SoulHookSnapRecallSched(id s, SEL c, id msgId, double delay, id reason, id completion) {
-    if (SoulDef(kFxSnapUnlock)) {
+    if (SoulDef(kSoulSnapUnlock)) {
         SoulLog(@"snap: burn recall scheduler canceled");
         return;
     }
@@ -502,7 +502,7 @@ static void SoulHookSnapRecallSched(id s, SEL c, id msgId, double delay, id reas
 }
 
 static void SoulHookSnapRecallSend(id s, SEL c, id msgId, id uid) {
-    if (SoulDef(kFxSnapUnlock)) {
+    if (SoulDef(kSoulSnapUnlock)) {
         SoulLog(@"snap: burn recall IM blocked");
         return;
     }

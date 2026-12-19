@@ -31,13 +31,13 @@ static void SoulRefreshRecallBadges(void);
 void SoulSetDef(NSString *key, BOOL on) {
     SoulSaveSwitch(key, on);
     SoulLog(@"toggle %@ -> %d", key, (int)on);
-    if ([key isEqualToString:kFxGiftFree]) {
+    if ([key isEqualToString:kSoulGiftFree]) {
         dispatch_async(dispatch_get_main_queue(), ^{ SoulSyncLoveBellPatch(); });
-    } else if ([key isEqualToString:kFxAntiRecall]) {
+    } else if ([key isEqualToString:kSoulAntiRecall]) {
         dispatch_async(dispatch_get_main_queue(), ^{ SoulRefreshRecallBadges(); });
     }
 }
-static BOOL SoulDiceOn(void) { return SoulDef(kDiceEnabledKey); }
+static BOOL SoulDiceOn(void) { return SoulDef(kSoulDiceEnabled); }
 
 #pragma mark - hook 安装工具
 
@@ -128,31 +128,31 @@ static void (*gOrigSaveVidWMtoast)(id, SEL, id, BOOL, BOOL, id);
 static void (*gOrigSaveVidWMprog)(id, SEL, id, BOOL, id, BOOL, id);
 
 static void SoulHookSaveImgWM(id s, SEL c, id u, BOOL wm, id cb) {
-    if (SoulDef(kFxSaveNoWM)) { wm = NO; SoulLog(@"save image: force no watermark"); }
+    if (SoulDef(kSoulSaveNoWM)) { wm = NO; SoulLog(@"save image: force no watermark"); }
     if (gOrigSaveImgWM) gOrigSaveImgWM(s, c, u, wm, cb);
 }
 static void SoulHookSaveImgWMai(id s, SEL c, id u, BOOL wm, id ai, id cb) {
-    if (SoulDef(kFxSaveNoWM)) { wm = NO; SoulLog(@"save image(ai): force no watermark"); }
+    if (SoulDef(kSoulSaveNoWM)) { wm = NO; SoulLog(@"save image(ai): force no watermark"); }
     if (gOrigSaveImgWMai) gOrigSaveImgWMai(s, c, u, wm, ai, cb);
 }
 static void SoulHookWriteWM(id s, SEL c, id u, BOOL toast, BOOL wm, id cb) {
-    if (SoulDef(kFxSaveNoWM)) { wm = NO; SoulLog(@"save write: force no watermark"); }
+    if (SoulDef(kSoulSaveNoWM)) { wm = NO; SoulLog(@"save write: force no watermark"); }
     if (gOrigWriteWM) gOrigWriteWM(s, c, u, toast, wm, cb);
 }
 static void SoulHookWriteWMai(id s, SEL c, id u, BOOL toast, BOOL wm, id ai, id cb) {
-    if (SoulDef(kFxSaveNoWM)) { wm = NO; SoulLog(@"save write(ai): force no watermark"); }
+    if (SoulDef(kSoulSaveNoWM)) { wm = NO; SoulLog(@"save write(ai): force no watermark"); }
     if (gOrigWriteWMai) gOrigWriteWMai(s, c, u, toast, wm, ai, cb);
 }
 static void SoulHookSaveVidWM(id s, SEL c, id v, BOOL wm, id cb) {
-    if (SoulDef(kFxSaveNoWM)) { wm = NO; SoulLog(@"save video: force no watermark"); }
+    if (SoulDef(kSoulSaveNoWM)) { wm = NO; SoulLog(@"save video: force no watermark"); }
     if (gOrigSaveVidWM) gOrigSaveVidWM(s, c, v, wm, cb);
 }
 static void SoulHookSaveVidWMtoast(id s, SEL c, id v, BOOL wm, BOOL toast, id cb) {
-    if (SoulDef(kFxSaveNoWM)) { wm = NO; SoulLog(@"save video(toast): force no watermark"); }
+    if (SoulDef(kSoulSaveNoWM)) { wm = NO; SoulLog(@"save video(toast): force no watermark"); }
     if (gOrigSaveVidWMtoast) gOrigSaveVidWMtoast(s, c, v, wm, toast, cb);
 }
 static void SoulHookSaveVidWMprog(id s, SEL c, id v, BOOL wm, id prog, BOOL toast, id cb) {
-    if (SoulDef(kFxSaveNoWM)) { wm = NO; SoulLog(@"save video(prog): force no watermark"); }
+    if (SoulDef(kSoulSaveNoWM)) { wm = NO; SoulLog(@"save video(prog): force no watermark"); }
     if (gOrigSaveVidWMprog) gOrigSaveVidWMprog(s, c, v, wm, prog, toast, cb);
 }
 
@@ -183,16 +183,16 @@ static void (*gOrigWmSetAddDefault)(id, SEL, BOOL);
 static void (*gOrigWmStart)(id, SEL);
 
 static void SoulHookWmSetShouldUse(id s, SEL c, BOOL v) {
-    if (SoulDef(kFxSaveNoWM)) { v = NO; }
+    if (SoulDef(kSoulSaveNoWM)) { v = NO; }
     if (gOrigWmSetShouldUse) gOrigWmSetShouldUse(s, c, v);
 }
 static void SoulHookWmSetAddDefault(id s, SEL c, BOOL v) {
-    if (SoulDef(kFxSaveNoWM)) { v = NO; }
+    if (SoulDef(kSoulSaveNoWM)) { v = NO; }
     if (gOrigWmSetAddDefault) gOrigWmSetAddDefault(s, c, v);
 }
 static void SoulHookWmStart(id s, SEL c) {
-    SoulLog(@"SOWatermarkOperation start nowm=%d", (int)SoulDef(kFxSaveNoWM));
-    if (SoulDef(kFxSaveNoWM)) {
+    SoulLog(@"SOWatermarkOperation start nowm=%d", (int)SoulDef(kSoulSaveNoWM));
+    if (SoulDef(kSoulSaveNoWM)) {
         SEL a = NSSelectorFromString(@"setShouldUseWatermark:");
         SEL b = NSSelectorFromString(@"setAddDefaultWatermark:");
         if ([s respondsToSelector:a]) ((void (*)(id, SEL, BOOL))objc_msgSend)(s, a, NO);
@@ -219,15 +219,15 @@ static void (*gOrigBgmB)(id, SEL, id, BOOL, BOOL, BOOL);
 static void (*gOrigBgmOpen)(id, SEL);
 
 static void SoulHookBgmA(id s, SEL c, id url, BOOL loop, BOOL skip) {
-    if (SoulDef(kFxMuteMatchBgm)) { SoulLog(@"match bgm blocked A"); return; }
+    if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked A"); return; }
     if (gOrigBgmA) gOrigBgmA(s, c, url, loop, skip);
 }
 static void SoulHookBgmB(id s, SEL c, id url, BOOL busy, BOOL loop, BOOL skip) {
-    if (SoulDef(kFxMuteMatchBgm)) { SoulLog(@"match bgm blocked B"); return; }
+    if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked B"); return; }
     if (gOrigBgmB) gOrigBgmB(s, c, url, busy, loop, skip);
 }
 static void SoulHookBgmOpen(id s, SEL c) {
-    if (SoulDef(kFxMuteMatchBgm)) { SoulLog(@"match bgm blocked openMusic"); return; }
+    if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked openMusic"); return; }
     if (gOrigBgmOpen) gOrigBgmOpen(s, c);
 }
 
@@ -315,35 +315,35 @@ static BOOL (*gOrigViewCanShare)(id, SEL);
 static void (*gOrigViewSetCanShare)(id, SEL, BOOL);
 
 static BOOL SoulHookCfgEnableShare(id self, SEL _cmd) {
-    if (SoulDef(kFxShareHome)) return YES;
+    if (SoulDef(kSoulShareHome)) return YES;
     return gOrigCfgEnableShare ? gOrigCfgEnableShare(self, _cmd) : YES;
 }
 static void SoulHookCfgSetEnableShare(id self, SEL _cmd, BOOL v) {
-    if (SoulDef(kFxShareHome)) v = YES;
+    if (SoulDef(kSoulShareHome)) v = YES;
     if (gOrigCfgSetEnableShare) gOrigCfgSetEnableShare(self, _cmd, v);
 }
 static BOOL SoulHookCfgUnableOutside(id self, SEL _cmd) {
-    if (SoulDef(kFxShareHome)) return NO;
+    if (SoulDef(kSoulShareHome)) return NO;
     return gOrigCfgUnableOutside ? gOrigCfgUnableOutside(self, _cmd) : NO;
 }
 static void SoulHookCfgSetUnableOutside(id self, SEL _cmd, BOOL v) {
-    if (SoulDef(kFxShareHome)) v = NO;
+    if (SoulDef(kSoulShareHome)) v = NO;
     if (gOrigCfgSetUnableOutside) gOrigCfgSetUnableOutside(self, _cmd, v);
 }
 static BOOL SoulHookPostUnableOutside(id self, SEL _cmd) {
-    if (SoulDef(kFxShareHome)) return NO;
+    if (SoulDef(kSoulShareHome)) return NO;
     return gOrigPostUnableOutside ? gOrigPostUnableOutside(self, _cmd) : NO;
 }
 static void SoulHookPostSetUnableOutside(id self, SEL _cmd, BOOL v) {
-    if (SoulDef(kFxShareHome)) v = NO;
+    if (SoulDef(kSoulShareHome)) v = NO;
     if (gOrigPostSetUnableOutside) gOrigPostSetUnableOutside(self, _cmd, v);
 }
 static BOOL SoulHookViewCanShare(id self, SEL _cmd) {
-    if (SoulDef(kFxShareHome)) return YES;
+    if (SoulDef(kSoulShareHome)) return YES;
     return gOrigViewCanShare ? gOrigViewCanShare(self, _cmd) : YES;
 }
 static void SoulHookViewSetCanShare(id self, SEL _cmd, BOOL v) {
-    if (SoulDef(kFxShareHome)) v = YES;
+    if (SoulDef(kSoulShareHome)) v = YES;
     if (gOrigViewSetCanShare) gOrigViewSetCanShare(self, _cmd, v);
 }
 
@@ -376,7 +376,7 @@ static void (*gOrigDMUpdateRecall)(id, SEL, id);
 static void (*gOrigDBUpdateRecall)(id, SEL, id);
 
 static void SoulHookDMUpdateRecall(id self, SEL _cmd, id msgs) {
-    if (SoulDef(kFxAntiRecall)) {
+    if (SoulDef(kSoulAntiRecall)) {
         SoulLog(@"anti-recall: SOIMDataManager blocked count=%lu", (unsigned long)[msgs count]);
         return;
     }
@@ -384,7 +384,7 @@ static void SoulHookDMUpdateRecall(id self, SEL _cmd, id msgs) {
 }
 
 static void SoulHookDBUpdateRecall(id self, SEL _cmd, id msgs) {
-    if (SoulDef(kFxAntiRecall)) {
+    if (SoulDef(kSoulAntiRecall)) {
         SoulLog(@"anti-recall: SOIMDBManager blocked count=%lu", (unsigned long)[msgs count]);
         return;
     }
@@ -406,8 +406,8 @@ static void SoulRecallStore(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         gRecallBlockedIds = [NSMutableSet set];
-        NSDictionary *rd = [NSDictionary dictionaryWithContentsOfFile:SoulFXPath(@"recall.plist")];
-        id saved = rd[kRecallBlockedKey] ?: rd[kLegacyRecallBlockedKey];
+        NSDictionary *rd = [NSDictionary dictionaryWithContentsOfFile:SoulDataPath(@"recall.plist")];
+        id saved = rd[kSoulRecallBlocked] ?: rd[kSoulLegacyRecallBlocked];
         if ([saved isKindOfClass:[NSArray class]]) {
             for (id x in (NSArray *)saved)
                 if ([x isKindOfClass:[NSString class]] && [(NSString *)x length])
@@ -420,7 +420,7 @@ static void SoulRecallStore(void) {
 /* 拦截记录落盘：重启后角标仍在（消息本体因拦了 DB 更新而保留） */
 static void SoulRecallPersist(void) {
     if (!gRecallBlockedIds) return;
-    [@{kRecallBlockedKey: [gRecallBlockedIds allObjects]} writeToFile:SoulFXPath(@"recall.plist") atomically:YES];
+    [@{kSoulRecallBlocked: [gRecallBlockedIds allObjects]} writeToFile:SoulDataPath(@"recall.plist") atomically:YES];
 }
 
 static NSString *SoulMsgIdOf(id obj) {
@@ -530,10 +530,10 @@ static void LayoutWithTime(id cell, SEL cmd) {
     originalTimeLayout(cell, cmd);
     UIView *bubble = SoulBubbleView(cell);
     if (!SoulSkipGroup(@"recall")) {
-        BOOL blocked = SoulDef(kFxAntiRecall) && SoulRecallIsBlockedForCell(cell, nil);
+        BOOL blocked = SoulDef(kSoulAntiRecall) && SoulRecallIsBlockedForCell(cell, nil);
         SoulRenderRecallBadge(cell, bubble, blocked);
     }
-    if (!SoulDef(kFxMessageTime) || SoulSkipGroup(@"time")) {
+    if (!SoulDef(kSoulMessageTime) || SoulSkipGroup(@"time")) {
         SoulRemoveTime(cell);
         return;
     }
@@ -582,8 +582,8 @@ static double TimeBarAwareCellHeight(id self, SEL cmd) {
 }
 
 static void UpdateProfileTime(UIView *cell, SEL cmd, id model) {
-    BOOL needTime = SoulDef(kFxMessageTime) && !SoulSkipGroup(@"time");
-    BOOL needRecall = SoulDef(kFxAntiRecall) && !SoulSkipGroup(@"recall");
+    BOOL needTime = SoulDef(kSoulMessageTime) && !SoulSkipGroup(@"time");
+    BOOL needRecall = SoulDef(kSoulAntiRecall) && !SoulSkipGroup(@"recall");
     SoulBindProfileTime(cell, (needTime || needRecall) ? model : nil);
     SoulBindRecallMsgId(cell, needRecall ? SoulRecallMsgId(model) : nil);
     originalProfileUpdate(cell, cmd, model);
@@ -591,7 +591,7 @@ static void UpdateProfileTime(UIView *cell, SEL cmd, id model) {
     __weak UIView *weakCell = cell;
     dispatch_async(dispatch_get_main_queue(), ^{
         UIView *current = weakCell;
-        if (current.window && (SoulDef(kFxMessageTime) || SoulDef(kFxAntiRecall)))
+        if (current.window && (SoulDef(kSoulMessageTime) || SoulDef(kSoulAntiRecall)))
             [current setNeedsLayout];
     });
 }
@@ -659,14 +659,14 @@ static BOOL InstallTimeHooks(void) {
 
 static void SoulApplyRecallBadge(UIView *cell, BOOL blocked) {
     if (!cell) return;
-    if (SoulRenderRecallBadge(cell, SoulBubbleView(cell), blocked) && SoulDef(kFxMessageTime)) {
+    if (SoulRenderRecallBadge(cell, SoulBubbleView(cell), blocked) && SoulDef(kSoulMessageTime)) {
         [cell setNeedsLayout];
     }
 }
 
 /* 立刻扫描已追踪及当前可见 cell 刷新防撤回标签（撤回到达或开关切换时，含后台聊天页） */
 static void SoulRefreshRecallBadges(void) {
-    BOOL enabled = SoulDef(kFxAntiRecall);
+    BOOL enabled = SoulDef(kSoulAntiRecall);
     NSMutableSet<UIView *> *seen = [NSMutableSet set];
     for (UIView *c in SoulTrackedRecallCells()) {
         [seen addObject:c];
@@ -702,7 +702,7 @@ static void SoulHookDisplayWillCell(id self, SEL _cmd, id dc, id cell, id layout
     if (gOrigDisplayWillCell) gOrigDisplayWillCell(self, _cmd, dc, cell, layout);
     if (!originalTimeLayout || !originalTimeReuse || !originalProfileUpdate) InstallPrivateChatCellHooks();
     if ([cell isKindOfClass:UIView.class]) SoulBindRecallMsgId(cell, SoulRecallMsgId(layout));
-    BOOL b = SoulDef(kFxAntiRecall) && SoulRecallIsBlockedForCell(cell, layout);
+    BOOL b = SoulDef(kSoulAntiRecall) && SoulRecallIsBlockedForCell(cell, layout);
     if (b) SoulLog(@"anti-recall: badge shown");
     SoulApplyRecallBadge(cell, b);
     if (b && [cell isKindOfClass:UIView.class]) {
@@ -716,7 +716,7 @@ static void SoulHookDisplayWillCell(id self, SEL _cmd, id dc, id cell, id layout
 static void SoulHookDisplayOnCell(id self, SEL _cmd, id dc, id cell, id layout) {
     if (gOrigDisplayOnCell) gOrigDisplayOnCell(self, _cmd, dc, cell, layout);
     if ([cell isKindOfClass:UIView.class]) SoulBindRecallMsgId(cell, SoulRecallMsgId(layout));
-    SoulApplyRecallBadge(cell, SoulDef(kFxAntiRecall) && SoulRecallIsBlockedForCell(cell, layout));
+    SoulApplyRecallBadge(cell, SoulDef(kSoulAntiRecall) && SoulRecallIsBlockedForCell(cell, layout));
 }
 
 static void SoulInstallRecallBadgeHook(void) {
@@ -749,7 +749,7 @@ static void SoulRecallKickRefresh(id manager, id model) {
 }
 
 static void SoulHookPCUpdateInChatRecall(id self, SEL _cmd, id model, id recalMsg) {
-    if (SoulDef(kFxAntiRecall)) {
+    if (SoulDef(kSoulAntiRecall)) {
         SoulLog(@"anti-recall: private-chat recall blocked");
         SoulRecallMarkBlocked(model);
         SoulRecallMarkBlocked(recalMsg);
@@ -761,7 +761,7 @@ static void SoulHookPCUpdateInChatRecall(id self, SEL _cmd, id model, id recalMs
 
 /* 群聊撤回 */
 static void SoulHookGCRecallMsg(id self, SEL _cmd, id msg) {
-    if (SoulDef(kFxAntiRecall)) {
+    if (SoulDef(kSoulAntiRecall)) {
         SoulLog(@"anti-recall: group-chat recall blocked");
         return;
     }
@@ -819,11 +819,11 @@ static void (*gOrigSendStartInput)(id, SEL, id);
 static void (*gOrigSendEndInput)(id, SEL, id);
 
 static void SoulHookSendStartInput(id self, SEL _cmd, id to) {
-    if (SoulDef(kFxBlockInput)) { SoulLog(@"block-input: sendStartInput suppressed"); return; }
+    if (SoulDef(kSoulBlockInput)) { SoulLog(@"block-input: sendStartInput suppressed"); return; }
     if (gOrigSendStartInput) gOrigSendStartInput(self, _cmd, to);
 }
 static void SoulHookSendEndInput(id self, SEL _cmd, id to) {
-    if (SoulDef(kFxBlockInput)) { return; }
+    if (SoulDef(kSoulBlockInput)) { return; }
     if (gOrigSendEndInput) gOrigSendEndInput(self, _cmd, to);
 }
 
@@ -845,7 +845,7 @@ static BOOL (*gOrigSocForbidPic)(id, SEL);
 static BOOL (*gOrigSocForbidCallProp)(id, SEL);
 static BOOL (*gOrigSocCreateLimit)(id, SEL);
 static BOOL SoulGiftLimitFree(void) {
-    return SoulDef(kFxGiftFree);
+    return SoulDef(kSoulGiftFree);
 }
 
 static BOOL (*gOrigPayCanSendV2)(id, SEL, id);
@@ -854,31 +854,31 @@ static BOOL (*gOrigPayIsLimitV2)(id, SEL);
 static BOOL (*gOrigPayIsLimitV3)(id, SEL);
 
 static BOOL SoulHookSocMsgNeedLimit(id self, SEL _cmd, id msg) {
-    if (SoulDef(kFxEtiquetteFree)) { SoulLog(@"etiquette: checkMsgIsNeedLimit -> NO"); return NO; }
+    if (SoulDef(kSoulEtiquetteFree)) { SoulLog(@"etiquette: checkMsgIsNeedLimit -> NO"); return NO; }
     return gOrigSocMsgNeedLimit ? gOrigSocMsgNeedLimit(self, _cmd, msg) : NO;
 }
 static BOOL SoulHookSocForbidCall(id self, SEL _cmd, id view) {
-    if (SoulDef(kFxEtiquetteFree)) return NO;
+    if (SoulDef(kSoulEtiquetteFree)) return NO;
     return gOrigSocForbidCall ? gOrigSocForbidCall(self, _cmd, view) : NO;
 }
 static BOOL SoulHookSocSent24h(id self, SEL _cmd, id sid) {
-    if (SoulDef(kFxEtiquetteFree)) return YES;
+    if (SoulDef(kSoulEtiquetteFree)) return YES;
     return gOrigSocSent24h ? gOrigSocSent24h(self, _cmd, sid) : YES;
 }
 static BOOL SoulHookSocCanNotSend(id self, SEL _cmd) {
-    if (SoulDef(kFxEtiquetteFree)) return NO;
+    if (SoulDef(kSoulEtiquetteFree)) return NO;
     return gOrigSocCanNotSend ? gOrigSocCanNotSend(self, _cmd) : NO;
 }
 static BOOL SoulHookSocForbidPic(id self, SEL _cmd) {
-    if (SoulDef(kFxEtiquetteFree)) return NO;
+    if (SoulDef(kSoulEtiquetteFree)) return NO;
     return gOrigSocForbidPic ? gOrigSocForbidPic(self, _cmd) : NO;
 }
 static BOOL SoulHookSocForbidCallProp(id self, SEL _cmd) {
-    if (SoulDef(kFxEtiquetteFree)) return NO;
+    if (SoulDef(kSoulEtiquetteFree)) return NO;
     return gOrigSocForbidCallProp ? gOrigSocForbidCallProp(self, _cmd) : NO;
 }
 static BOOL SoulHookSocCreateLimit(id self, SEL _cmd) {
-    if (SoulDef(kFxEtiquetteFree)) return NO;
+    if (SoulDef(kSoulEtiquetteFree)) return NO;
     return gOrigSocCreateLimit ? gOrigSocCreateLimit(self, _cmd) : NO;
 }
 static BOOL SoulHookPayCanSendV2(id self, SEL _cmd, id a) {
@@ -966,7 +966,7 @@ static long long SoulHookMsgTimestamp(id self, SEL _cmd) {
 
 static void (*gOrigMenuAddItems)(id, SEL, id, id, id);
 static void SoulHookMenuAddItems(id self, SEL _cmd, id msg, id cell, id recognizer) {
-    if (!NSThread.isMainThread || !SoulDef(kFxOwnRecall) || gOwnRecallFake ||
+    if (!NSThread.isMainThread || !SoulDef(kSoulOwnRecall) || gOwnRecallFake ||
         (gTimestampOwner && object_getClass(msg) != gTimestampOwner)) {
         if (gOrigMenuAddItems) gOrigMenuAddItems(self, _cmd, msg, cell, recognizer);
         return;
@@ -1156,7 +1156,7 @@ static void SoulRevertLoveBellPatch(void) {
 }
 
 static NSString *SoulSkipText(void) {
-    NSString *s = [NSString stringWithContentsOfFile:SoulFXPath(@"skip.txt") encoding:NSUTF8StringEncoding error:NULL];
+    NSString *s = [NSString stringWithContentsOfFile:SoulDataPath(@"skip.txt") encoding:NSUTF8StringEncoding error:NULL];
     if (!s.length) {
         NSString *legacy = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/soul_skip.txt"];
         s = [NSString stringWithContentsOfFile:legacy encoding:NSUTF8StringEncoding error:NULL];
@@ -1173,15 +1173,15 @@ static BOOL SoulSkipGroup(NSString *g) {
 }
 
 static void SoulSyncLoveBellPatch(void) {
-    if (SoulDef(kFxGiftFree)) SoulApplyLoveBellPatch();
+    if (SoulDef(kSoulGiftFree)) SoulApplyLoveBellPatch();
     else SoulRevertLoveBellPatch();
 }
 
-#pragma mark - 禁止上报状态（输入 / 查看主页）(kFxBlockInput)
+#pragma mark - 禁止上报状态（输入 / 查看主页）(kSoulBlockInput)
 
 static void (*gOrigSysHomepageSee)(id, SEL, BOOL);
 static void SoulHookSysHomepageSee(id self, SEL _cmd, BOOL see) {
-    if (SoulDef(kFxBlockInput)) {
+    if (SoulDef(kSoulBlockInput)) {
         SoulLog(@"block-view: homepage-see send suppressed see=%d", (int)see);
         return;
     }
@@ -1220,13 +1220,13 @@ static void SoulRetryInstall(BOOL (^block)(void), int n) {
 // —— B. 图片/视频选择数量上限解除 ——
 static NSInteger (*gOrigAideMaxCount)(id, SEL);
 static NSInteger SoulHookAideMaxCount(id self, SEL _cmd) {
-    if (SoulDef(kFxPickerFree)) return 99;
+    if (SoulDef(kSoulPickerFree)) return 99;
     return gOrigAideMaxCount ? gOrigAideMaxCount(self, _cmd) : 9;
 }
 
 static NSInteger (*gOrigAlbumImgMax)(id, SEL);
 static NSInteger SoulHookAlbumImgMax(id self, SEL _cmd) {
-    if (SoulDef(kFxPickerFree)) return 99;
+    if (SoulDef(kSoulPickerFree)) return 99;
     return gOrigAlbumImgMax ? gOrigAlbumImgMax(self, _cmd) : 9;
 }
 static BOOL gPickerDone = NO;
@@ -1249,12 +1249,12 @@ static BOOL SoulInstallPickerHooks(void) {
 // —— C. 跳过开屏/启动广告 ——
 static void (*gOrigShowSplash)(id, SEL, id, NSInteger, id);
 static void SoulHookShowSplash(id self, SEL _cmd, id ad, NSInteger scene, id reqId) {
-    if (SoulDef(kFxNoSplashAd)) { SoulLog(@"no-splash: showSpalshAd suppressed"); return; }
+    if (SoulDef(kSoulNoSplashAd)) { SoulLog(@"no-splash: showSpalshAd suppressed"); return; }
     if (gOrigShowSplash) gOrigShowSplash(self, _cmd, ad, scene, reqId);
 }
 static void (*gOrigShowLaunch)(id, SEL, NSInteger);
 static void SoulHookShowLaunch(id self, SEL _cmd, NSInteger sceneAction) {
-    if (SoulDef(kFxNoSplashAd)) { SoulLog(@"no-splash: showLaunchView suppressed"); return; }
+    if (SoulDef(kSoulNoSplashAd)) { SoulLog(@"no-splash: showLaunchView suppressed"); return; }
     if (gOrigShowLaunch) gOrigShowLaunch(self, _cmd, sceneAction);
 }
 static BOOL gSplashDone = NO;
@@ -1274,17 +1274,17 @@ static BOOL SoulInstallSplashHooks(void) {
 // —— F. 禁止上报「已读」回执 ——
 static BOOL (*gOrigCanSendIMRead)(id, SEL, id);
 static BOOL SoulHookCanSendIMRead(id self, SEL _cmd, id arg) {
-    if (SoulDef(kFxBlockRead)) { SoulLog(@"block-read: canSendIMRead -> NO"); return NO; }
+    if (SoulDef(kSoulBlockRead)) { SoulLog(@"block-read: canSendIMRead -> NO"); return NO; }
     return gOrigCanSendIMRead ? gOrigCanSendIMRead(self, _cmd, arg) : YES;
 }
 static void (*gOrigSendSingleRead)(id, SEL, id, id);
 static void SoulHookSendSingleRead(id self, SEL _cmd, id a, id b) {
-    if (SoulDef(kFxBlockRead)) { SoulLog(@"block-read: single read suppressed"); return; }
+    if (SoulDef(kSoulBlockRead)) { SoulLog(@"block-read: single read suppressed"); return; }
     if (gOrigSendSingleRead) gOrigSendSingleRead(self, _cmd, a, b);
 }
 static void (*gOrigSendBgRead)(id, SEL, id, id);
 static void SoulHookSendBgRead(id self, SEL _cmd, id a, id b) {
-    if (SoulDef(kFxBlockRead)) { SoulLog(@"block-read: bg read suppressed"); return; }
+    if (SoulDef(kSoulBlockRead)) { SoulLog(@"block-read: bg read suppressed"); return; }
     if (gOrigSendBgRead) gOrigSendBgRead(self, _cmd, a, b);
 }
 static BOOL gBlockReadDone = NO;
@@ -1311,7 +1311,7 @@ static BOOL SoulInstallBlockReadHooks(void) {
 // —— G. 禁止弹「挚友」邀请 ——
 static void (*gOrigShowCloseFriendAlert)(id, SEL, id);
 static void SoulHookShowCloseFriendAlert(id self, SEL _cmd, id arg) {
-    if (SoulDef(kFxNoCloseFriend)) { SoulLog(@"no-closefriend: alert suppressed"); return; }
+    if (SoulDef(kSoulNoCloseFriend)) { SoulLog(@"no-closefriend: alert suppressed"); return; }
     if (gOrigShowCloseFriendAlert) gOrigShowCloseFriendAlert(self, _cmd, arg);
 }
 static BOOL gCloseFriendDone = NO;
@@ -1330,7 +1330,7 @@ static BOOL SoulInstallCloseFriendHooks(void) {
 // —— E. 语音消息：跳过「解锁语音装扮」门槛（best-effort）——
 static void (*gOrigUnlockVoiceWear)(id, SEL, id);
 static void SoulHookUnlockVoiceWear(id self, SEL _cmd, id sender) {
-    if (SoulDef(kFxVoiceUnlock)) {
+    if (SoulDef(kSoulVoiceUnlock)) {
         SoulLog(@"voice-unlock: auto-unlock");
         SEL h = NSSelectorFromString(@"hideUnlockVoiceContainerWithAnimation:");
         if ([self respondsToSelector:h]) ((void (*)(id, SEL, BOOL))objc_msgSend)(self, h, YES);
@@ -1360,13 +1360,13 @@ static void SoulRunBoolBlock(id block, BOOL value) {
 
 static void (*gOrigTeenYoungAlert)(id, SEL);
 static void SoulHookTeenYoungAlert(id self, SEL _cmd) {
-    if (SoulDef(kFxNoTeenPopup)) { SoulLog(@"teen: showYoungAlert suppressed"); return; }
+    if (SoulDef(kSoulNoTeenPopup)) { SoulLog(@"teen: showYoungAlert suppressed"); return; }
     if (gOrigTeenYoungAlert) gOrigTeenYoungAlert(self, _cmd);
 }
 
 static void (*gOrigTeenYoungAlertDone)(id, SEL, id);
 static void SoulHookTeenYoungAlertDone(id self, SEL _cmd, id done) {
-    if (SoulDef(kFxNoTeenPopup)) {
+    if (SoulDef(kSoulNoTeenPopup)) {
         SoulLog(@"teen: showYoungAlertWithCompletion: suppressed");
         SoulRunBoolBlock(done, NO);
         return;
@@ -1376,7 +1376,7 @@ static void SoulHookTeenYoungAlertDone(id self, SEL _cmd, id done) {
 
 static void (*gOrigTeenYoungPopDone)(id, SEL, id);
 static void SoulHookTeenYoungPopDone(id self, SEL _cmd, id done) {
-    if (SoulDef(kFxNoTeenPopup)) {
+    if (SoulDef(kSoulNoTeenPopup)) {
         SoulLog(@"teen: showYoungPopViewWithCompletion: suppressed");
         SoulRunBoolBlock(done, NO);
         return;
@@ -1386,7 +1386,7 @@ static void SoulHookTeenYoungPopDone(id self, SEL _cmd, id done) {
 
 static void (*gOrigTeenYoungPopDoneQ)(id, SEL, id, BOOL);
 static void SoulHookTeenYoungPopDoneQ(id self, SEL _cmd, id done, BOOL useGlobalQ) {
-    if (SoulDef(kFxNoTeenPopup)) {
+    if (SoulDef(kSoulNoTeenPopup)) {
         SoulLog(@"teen: showYoungPopViewWithCompletion:useGlobalQ: suppressed");
         SoulRunBoolBlock(done, NO);
         return;
@@ -1396,7 +1396,7 @@ static void SoulHookTeenYoungPopDoneQ(id self, SEL _cmd, id done, BOOL useGlobal
 
 static void (*gOrigTeenGuideDone)(id, SEL, id);
 static void SoulHookTeenGuideDone(id self, SEL _cmd, id done) {
-    if (SoulDef(kFxNoTeenPopup)) {
+    if (SoulDef(kSoulNoTeenPopup)) {
         SoulLog(@"teen: newTeenagerNotionGuide suppressed");
         SoulRunBoolBlock(done, NO);
         return;
@@ -1406,7 +1406,7 @@ static void SoulHookTeenGuideDone(id self, SEL _cmd, id done) {
 
 static BOOL (*gOrigTeenChatAlert)(id, SEL);
 static BOOL SoulHookTeenChatAlert(id self, SEL _cmd) {
-    if (SoulDef(kFxNoTeenPopup)) {
+    if (SoulDef(kSoulNoTeenPopup)) {
         SoulLog(@"teen: private-chat teen alert suppressed");
         return NO;
     }
@@ -1484,7 +1484,7 @@ static void SoulVoiceAutoRetry(id cell, id layout, NSString *mid, NSInteger atte
                    dispatch_get_main_queue(), ^{
         UIView *c = weakCell;
         id l = weakLayout;
-        if (!c || !l || !SoulDef(kFxAutoVoiceText)) { SoulVoiceAutoRemove(mid); return; }
+        if (!c || !l || !SoulDef(kSoulAutoVoiceText)) { SoulVoiceAutoRemove(mid); return; }
         if (!c.window) {
             if (attempt < 8) SoulVoiceAutoRetry(c, l, mid, attempt + 1);
             else SoulVoiceAutoRemove(mid);
@@ -1520,7 +1520,7 @@ static void SoulVoiceAutoRetry(id cell, id layout, NSString *mid, NSInteger atte
 }
 
 static void SoulMaybeAutoVoiceText(id cell, id layout) {
-    if (!SoulDef(kFxAutoVoiceText)) return;
+    if (!SoulDef(kSoulAutoVoiceText)) return;
     Class audioCell = objc_getClass("SOChatAudioMessageTableViewCell");
     if (!audioCell || ![cell isKindOfClass:audioCell]) return;
     if (!layout || SoulVoiceHasText(layout)) return;
@@ -1608,7 +1608,7 @@ static void SoulTweakInit(void) {
                    dispatch_get_main_queue(), ^{ SoulSyncLoveBellPatch(); });
     SoulLog(@"skip=%d", (int)(SoulSkipText().length > 0));
     SoulLog(@"loaded v18. dice=%d snapUnlock=%d teenOff=%d adsOff=%d autoVoice=%d",
-            (int)SoulDiceOn(), (int)SoulDef(kFxSnapUnlock),
-            (int)SoulDef(kFxNoTeenPopup), (int)SoulDef(kFxNoAds),
-            (int)SoulDef(kFxAutoVoiceText));
+            (int)SoulDiceOn(), (int)SoulDef(kSoulSnapUnlock),
+            (int)SoulDef(kSoulNoTeenPopup), (int)SoulDef(kSoulNoAds),
+            (int)SoulDef(kSoulAutoVoiceText));
 }

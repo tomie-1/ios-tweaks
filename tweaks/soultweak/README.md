@@ -28,12 +28,12 @@ SOUL 6.17–6.46 助手。包名 `com.tomie.soultweak`，注入 `Soul_New`。
 
 新安装的功能默认关闭，保留已有的显式偏好。旧版本没有保存超时撤回偏好时，升级后该功能会关闭。
 
-统一放在 App 沙盒 `Library/Preferences/SoulFX/`：
+统一放在 App 沙盒 `Library/Preferences/SoulTweak/`（首次升级自动从旧 `SoulFX/` 迁移）：
 
-- `config.plist`：功能开关（含 `soulfx_no_teen_popup`、`soulfx_no_ads`、`soulfx_auto_voice_text`）
-- `soulfx.log`：调试日志（关闭后停止追加，保留旧文件）
+- `config.plist`：功能开关（常规无前缀键名，如 `no_teen_popup`、`no_ads`、`purify_ui`）
+- `soultweak.log`：调试日志（关闭后停止追加，保留旧文件）
 - `recall.plist`：防撤回角标记录
-- `skip.txt`：调试跳过分组（新增 `teen`、`autovoice`、`ads`）
+- `skip.txt`：调试跳过分组（支持 `teen`、`autovoice`、`ads`、`purify`、`screenshotaudit`）
 
 ## 已知限制
 

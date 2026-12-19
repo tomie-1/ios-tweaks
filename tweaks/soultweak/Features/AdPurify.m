@@ -37,25 +37,25 @@ static BOOL HookHideOnWindow(const char *className, BOOL (^shouldHide)(void)) {
 
 static BOOL (*gOrigSquareAdEnabled)(id, SEL);
 static BOOL HookSquareAdEnabled(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) return NO;
+    if (SoulDef(kSoulNoAds)) return NO;
     return gOrigSquareAdEnabled ? gOrigSquareAdEnabled(self, _cmd) : NO;
 }
 
 static BOOL (*gOrigRecAdEnabled)(id, SEL);
 static BOOL HookRecAdEnabled(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) return NO;
+    if (SoulDef(kSoulNoAds)) return NO;
     return gOrigRecAdEnabled ? gOrigRecAdEnabled(self, _cmd) : NO;
 }
 
 static BOOL (*gOrigGCAdAutoDisplay)(id, SEL);
 static BOOL HookGCAdAutoDisplay(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) return NO;
+    if (SoulDef(kSoulNoAds)) return NO;
     return gOrigGCAdAutoDisplay ? gOrigGCAdAutoDisplay(self, _cmd) : NO;
 }
 
 static void (*gOrigCommentAdRequest)(id, SEL, id);
 static void HookCommentAdRequest(id self, SEL _cmd, id done) {
-    if (SoulDef(kFxNoAds)) {
+    if (SoulDef(kSoulNoAds)) {
         SoulLog(@"ads: comment request skipped");
         if (done) {
             @try { ((void (^)(BOOL, id))done)(NO, nil); }
@@ -68,31 +68,31 @@ static void HookCommentAdRequest(id self, SEL _cmd, id done) {
 
 static void (*gOrigSearchAdRequest)(id, SEL, id, id, id);
 static void HookSearchAdRequest(id self, SEL _cmd, id request, id success, id failure) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: search request skipped"); return; }
+    if (SoulDef(kSoulNoAds)) { SoulLog(@"ads: search request skipped"); return; }
     if (gOrigSearchAdRequest) gOrigSearchAdRequest(self, _cmd, request, success, failure);
 }
 
 static BOOL (*gOrigSuspendShowAd)(id, SEL);
 static BOOL HookSuspendShowAd(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: suspend ad view suppressed"); return NO; }
+    if (SoulDef(kSoulNoAds)) { SoulLog(@"ads: suspend ad view suppressed"); return NO; }
     return gOrigSuspendShowAd ? gOrigSuspendShowAd(self, _cmd) : NO;
 }
 
 static void (*gOrigSuspendShowView)(id, SEL);
 static void HookSuspendShowView(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: suspend view suppressed"); return; }
+    if (SoulDef(kSoulNoAds)) { SoulLog(@"ads: suspend view suppressed"); return; }
     if (gOrigSuspendShowView) gOrigSuspendShowView(self, _cmd);
 }
 
 static void (*gOrigSuspendFirstFloat)(id, SEL, id);
 static void HookSuspendFirstFloat(id self, SEL _cmd, id ad) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: first float ad suppressed"); return; }
+    if (SoulDef(kSoulNoAds)) { SoulLog(@"ads: first float ad suppressed"); return; }
     if (gOrigSuspendFirstFloat) gOrigSuspendFirstFloat(self, _cmd, ad);
 }
 
 static void (*gOrigAccelPopupPlay)(id, SEL);
 static void HookAccelPopupPlay(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) {
+    if (SoulDef(kSoulNoAds)) {
         SoulLog(@"ads: accelerate popup suppressed");
         ((UIView *)self).hidden = YES;
         SEL dismissSel = NSSelectorFromString(@"dismiss");
@@ -106,19 +106,19 @@ static void HookAccelPopupPlay(id self, SEL _cmd) {
 
 static void (*gOrigRequestTopAdCard)(id, SEL);
 static void HookRequestTopAdCard(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: square top ad card skipped"); return; }
+    if (SoulDef(kSoulNoAds)) { SoulLog(@"ads: square top ad card skipped"); return; }
     if (gOrigRequestTopAdCard) gOrigRequestTopAdCard(self, _cmd);
 }
 
 static id (*gOrigMockVasAdPost)(id, SEL);
 static id HookMockVasAdPost(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: vas ad post suppressed"); return nil; }
+    if (SoulDef(kSoulNoAds)) { SoulLog(@"ads: vas ad post suppressed"); return nil; }
     return gOrigMockVasAdPost ? gOrigMockVasAdPost(self, _cmd) : nil;
 }
 
 static id (*gOrigFollowSectionAd)(id, SEL);
 static id HookFollowSectionAd(id self, SEL _cmd) {
-    if (SoulDef(kFxNoAds)) { SoulLog(@"ads: follow feed ad suppressed"); return nil; }
+    if (SoulDef(kSoulNoAds)) { SoulLog(@"ads: follow feed ad suppressed"); return nil; }
     return gOrigFollowSectionAd ? gOrigFollowSectionAd(self, _cmd) : nil;
 }
 
@@ -167,7 +167,7 @@ BOOL SoulInstallAdHooks(void) {
         any = YES;
     }
     // 6.46+ 新增独立广告视图与信息流广告位（各自独立基类，避免重复 Hook）
-    BOOL (^adsEnabled)(void) = ^BOOL { return SoulDef(kFxNoAds); };
+    BOOL (^adsEnabled)(void) = ^BOOL { return SoulDef(kSoulNoAds); };
     const char *adViewClasses[] = {
         "SoulBannerAdBaseView",
         "SoulFlowAdBaseView",
@@ -217,13 +217,13 @@ static void InvokeVoidBlock(id block) {
 // 1. 聊天页顶部推荐引导
 static BOOL (*gOrigTopGuideAllow)(id, SEL, id);
 static BOOL HookTopGuideAllow(id self, SEL _cmd, id account) {
-    if (SoulPurifyItemOn(kFxPurifyChatGuide, YES)) { SoulLog(@"purify: chatlist top guide blocked"); return NO; }
+    if (SoulPurifyItemOn(kSoulPurifyChatGuide, YES)) { SoulLog(@"purify: chatlist top guide blocked"); return NO; }
     return gOrigTopGuideAllow ? gOrigTopGuideAllow(self, _cmd, account) : NO;
 }
 
 static void (*gOrigTopGuideShow)(id, SEL, id, id);
 static void HookTopGuideShow(id self, SEL _cmd, id view, id completion) {
-    if (SoulPurifyItemOn(kFxPurifyChatGuide, YES)) {
+    if (SoulPurifyItemOn(kSoulPurifyChatGuide, YES)) {
         SoulLog(@"purify: chatlist top guide view suppressed");
         InvokeVoidBlock(completion);
         return;
@@ -234,14 +234,14 @@ static void HookTopGuideShow(id self, SEL _cmd, id view, id completion) {
 // 2. 私聊长按菜单「问问豚豚」
 static BOOL (*gOrigAllowAskTunTun)(id, SEL, id);
 static BOOL HookAllowAskTunTun(id self, SEL _cmd, id msg) {
-    if (SoulPurifyItemOn(kFxPurifyTunTun, YES)) return NO;
+    if (SoulPurifyItemOn(kSoulPurifyTunTun, YES)) return NO;
     return gOrigAllowAskTunTun ? gOrigAllowAskTunTun(self, _cmd, msg) : NO;
 }
 
 // 3. 全局活动弹窗 + Furion 星球弹窗/引导卡
 static void (*gOrigGlobalShowModel)(id, SEL, id);
 static void HookGlobalShowModel(id self, SEL _cmd, id model) {
-    if (SoulPurifyItemOn(kFxPurifyGlobalPopup, YES)) {
+    if (SoulPurifyItemOn(kSoulPurifyGlobalPopup, YES)) {
         SoulLog(@"purify: global popup model suppressed");
         return;
     }
@@ -251,7 +251,7 @@ static void HookGlobalShowModel(id self, SEL _cmd, id model) {
 static BOOL (*gOrigGlobalShowPopup)(id, SEL, id, id, BOOL, id, double, id, id, id);
 static BOOL HookGlobalShowPopup(id self, SEL _cmd, id a, id pid, BOOL pull, id type,
                                 double exp, id report, id ext, id closeBlock) {
-    if (SoulPurifyItemOn(kFxPurifyGlobalPopup, YES)) {
+    if (SoulPurifyItemOn(kSoulPurifyGlobalPopup, YES)) {
         SoulLog(@"purify: global popup suppressed");
         InvokeVoidBlock(closeBlock);
         return NO;
@@ -261,7 +261,7 @@ static BOOL HookGlobalShowPopup(id self, SEL _cmd, id a, id pid, BOOL pull, id t
 
 static void (*gOrigFurionPlanetPopup)(id, SEL, id, id);
 static void HookFurionPlanetPopup(id self, SEL _cmd, id model, id closeHandle) {
-    if (SoulPurifyItemOn(kFxPurifyGlobalPopup, YES)) {
+    if (SoulPurifyItemOn(kSoulPurifyGlobalPopup, YES)) {
         SoulLog(@"purify: furion planet popup suppressed");
         InvokeVoidBlock(closeHandle);
         return;
@@ -271,7 +271,7 @@ static void HookFurionPlanetPopup(id self, SEL _cmd, id model, id closeHandle) {
 
 static void (*gOrigFurionNewUserPopup)(id, SEL, id, id);
 static void HookFurionNewUserPopup(id self, SEL _cmd, id model, id closeHandle) {
-    if (SoulPurifyItemOn(kFxPurifyGlobalPopup, YES)) {
+    if (SoulPurifyItemOn(kSoulPurifyGlobalPopup, YES)) {
         SoulLog(@"purify: furion undertake popup suppressed");
         InvokeVoidBlock(closeHandle);
         return;
@@ -281,7 +281,7 @@ static void HookFurionNewUserPopup(id self, SEL _cmd, id model, id closeHandle) 
 
 static void (*gOrigFurionCardGuide25)(id, SEL, id, id);
 static void HookFurionCardGuide25(id self, SEL _cmd, id model, id closeHandle) {
-    if (SoulPurifyItemOn(kFxPurifyGlobalPopup, YES)) {
+    if (SoulPurifyItemOn(kSoulPurifyGlobalPopup, YES)) {
         SoulLog(@"purify: furion card guide suppressed");
         InvokeVoidBlock(closeHandle);
         return;
@@ -291,7 +291,7 @@ static void HookFurionCardGuide25(id self, SEL _cmd, id model, id closeHandle) {
 
 static void (*gOrigFurionCardGuideSix)(id, SEL, id, id);
 static void HookFurionCardGuideSix(id self, SEL _cmd, id model, id closeHandle) {
-    if (SoulPurifyItemOn(kFxPurifyGlobalPopup, YES)) {
+    if (SoulPurifyItemOn(kSoulPurifyGlobalPopup, YES)) {
         SoulLog(@"purify: furion six card guide suppressed");
         InvokeVoidBlock(closeHandle);
         return;
@@ -302,11 +302,11 @@ static void HookFurionCardGuideSix(id self, SEL _cmd, id model, id closeHandle) 
 // 4. 广场关注页语聊房插卡
 static id (*gOrigFollowChatRooms)(id, SEL);
 static id HookFollowChatRooms(id self, SEL _cmd) {
-    if (SoulPurifyItemOn(kFxPurifyFollowRooms, YES)) return @[];
+    if (SoulPurifyItemOn(kSoulPurifyFollowRooms, YES)) return @[];
     return gOrigFollowChatRooms ? gOrigFollowChatRooms(self, _cmd) : nil;
 }
 
-// 5. 星球福袋与红点 + 星球卡片数据源过滤（兼容 Planet 5 / Planet 6 + 堆叠子卡 + 槽位自动重排）
+// 5. 星球福袋与红点 + 星球卡片数据源过滤（兼容 Planet 5 / Planet 6 + 合并探索叠卡 + 槽位自动重排）
 static char kPlanetOrigStyleKey;
 static BOOL gPlanetCompactReflow = NO;
 
@@ -330,50 +330,45 @@ static BOOL ShouldHideSinglePlanetCard(id card) {
     NSString *typeName = PlanetCardStringProp(card, "typeName").uppercaseString;
     NSString *jumpUrl = PlanetCardStringProp(card, "jumpUrl").lowercaseString;
 
-    if (SoulPurifyItemOn(kFxPurifyCardParty, NO)) {
+    if (SoulPurifyItemOn(kSoulPurifyCardParty, NO)) {
         if (t == 5 || [title containsString:@"派对"] || [typeName containsString:@"PARTY"]) return YES;
     }
-    if (SoulPurifyItemOn(kFxPurifyCardMask, NO)) {
+    if (SoulPurifyItemOn(kSoulPurifyCardMask, NO)) {
         if (t == 7 || [title containsString:@"萌面"] || [typeName containsString:@"MASK"]) return YES;
     }
-    if (SoulPurifyItemOn(kFxPurifyCardTavern, NO)) {
+    if (SoulPurifyItemOn(kSoulPurifyCardTavern, NO)) {
         if (t == 23 || [title containsString:@"酒馆"] || [typeName containsString:@"TAVERN"]) return YES;
     }
-    if (SoulPurifyItemOn(kFxPurifyCardGroup, NO)) {
-        if ([title containsString:@"同城群"] || [title containsString:@"兴趣群"] || [title containsString:@"群组"] ||
-            [typeName containsString:@"GROUP"] || [jumpUrl containsString:@"groupsquare"]) return YES;
-    }
-    if (SoulPurifyItemOn(kFxPurifyCardCampus, NO)) {
-        if (t == 15 || [title containsString:@"校园"] || [typeName containsString:@"CAMPUS"] ||
-            [typeName containsString:@"SCHOOL"] || [jumpUrl containsString:@"campus"]) return YES;
-    }
-    if (SoulPurifyItemOn(kFxPurifyCardLab, NO)) {
-        if ([title containsString:@"实验室"] || [typeName containsString:@"LAB"] ||
+    if (SoulPurifyItemOn(kSoulPurifyCardExplore, NO)) {
+        if (t == 15 ||
+            [title containsString:@"同城群"] || [title containsString:@"兴趣群"] || [title containsString:@"群组"] ||
+            [title containsString:@"校园"] || [title containsString:@"实验室"] ||
+            [typeName containsString:@"GROUP"] || [typeName containsString:@"CAMPUS"] ||
+            [typeName containsString:@"SCHOOL"] || [typeName containsString:@"LAB"] ||
+            [jumpUrl containsString:@"groupsquare"] || [jumpUrl containsString:@"campus"] ||
             [jumpUrl containsString:@"planet-lab"]) return YES;
     }
-    if (SoulPurifyItemOn(kFxPurifyCardLoveBell, NO)) {
+    if (SoulPurifyItemOn(kSoulPurifyCardLoveBell, NO)) {
         if ([title containsString:@"奇遇铃"] || [typeName containsString:@"LOVEBELL"] ||
             [jumpUrl containsString:@"love_bell"]) return YES;
     }
-    if (SoulPurifyItemOn(kFxPurifyCardVoice, NO)) {
+    if (SoulPurifyItemOn(kSoulPurifyCardVoice, NO)) {
         if (t == 2 || [title containsString:@"语音匹配"]) return YES;
     }
-    if (SoulPurifyItemOn(kFxPurifyCardSoul, NO)) {
+    if (SoulPurifyItemOn(kSoulPurifyCardSoul, NO)) {
         if (t == 3 || [title containsString:@"灵魂匹配"]) return YES;
     }
     return NO;
 }
 
 static BOOL AnyPlanetCardFilterEnabled(void) {
-    return SoulPurifyItemOn(kFxPurifyCardParty, NO) ||
-           SoulPurifyItemOn(kFxPurifyCardMask, NO) ||
-           SoulPurifyItemOn(kFxPurifyCardTavern, NO) ||
-           SoulPurifyItemOn(kFxPurifyCardLoveBell, NO) ||
-           SoulPurifyItemOn(kFxPurifyCardGroup, NO) ||
-           SoulPurifyItemOn(kFxPurifyCardCampus, NO) ||
-           SoulPurifyItemOn(kFxPurifyCardLab, NO) ||
-           SoulPurifyItemOn(kFxPurifyCardVoice, NO) ||
-           SoulPurifyItemOn(kFxPurifyCardSoul, NO);
+    return SoulPurifyItemOn(kSoulPurifyCardParty, NO) ||
+           SoulPurifyItemOn(kSoulPurifyCardMask, NO) ||
+           SoulPurifyItemOn(kSoulPurifyCardTavern, NO) ||
+           SoulPurifyItemOn(kSoulPurifyCardLoveBell, NO) ||
+           SoulPurifyItemOn(kSoulPurifyCardExplore, NO) ||
+           SoulPurifyItemOn(kSoulPurifyCardVoice, NO) ||
+           SoulPurifyItemOn(kSoulPurifyCardSoul, NO);
 }
 
 static NSArray *FilterPlanetSubCards(NSArray *orig) {
@@ -453,37 +448,37 @@ static NSArray *FilterPlanetCardModels(NSArray *orig) {
 
 static BOOL (*gOrigPlanetShowLuckyBag)(id, SEL);
 static BOOL HookPlanetShowLuckyBag(id self, SEL _cmd) {
-    if (SoulPurifyItemOn(kFxPurifyLuckyBag, YES)) return NO;
+    if (SoulPurifyItemOn(kSoulPurifyLuckyBag, YES)) return NO;
     return gOrigPlanetShowLuckyBag ? gOrigPlanetShowLuckyBag(self, _cmd) : NO;
 }
 
 static BOOL (*gOrigPlanetShowRedMind)(id, SEL);
 static BOOL HookPlanetShowRedMind(id self, SEL _cmd) {
-    if (SoulPurifyItemOn(kFxPurifyLuckyBag, YES)) return NO;
+    if (SoulPurifyItemOn(kSoulPurifyLuckyBag, YES)) return NO;
     return gOrigPlanetShowRedMind ? gOrigPlanetShowRedMind(self, _cmd) : NO;
 }
 
 static BOOL (*gOrigPlanetHeaderHideLucky)(id, SEL);
 static BOOL HookPlanetHeaderHideLucky(id self, SEL _cmd) {
-    if (SoulPurifyItemOn(kFxPurifyLuckyBag, YES)) return YES;
+    if (SoulPurifyItemOn(kSoulPurifyLuckyBag, YES)) return YES;
     return gOrigPlanetHeaderHideLucky ? gOrigPlanetHeaderHideLucky(self, _cmd) : NO;
 }
 
 static BOOL (*gOrigPlanetLuckyRed)(id, SEL);
 static BOOL HookPlanetLuckyRed(id self, SEL _cmd) {
-    if (SoulPurifyItemOn(kFxPurifyLuckyBag, YES)) return NO;
+    if (SoulPurifyItemOn(kSoulPurifyLuckyBag, YES)) return NO;
     return gOrigPlanetLuckyRed ? gOrigPlanetLuckyRed(self, _cmd) : NO;
 }
 
 static BOOL (*gOrigPlanetShowChatRoom)(id, SEL);
 static BOOL HookPlanetShowChatRoom(id self, SEL _cmd) {
-    if (SoulPurifyItemOn(kFxPurifyCardParty, NO)) return NO;
+    if (SoulPurifyItemOn(kSoulPurifyCardParty, NO)) return NO;
     return gOrigPlanetShowChatRoom ? gOrigPlanetShowChatRoom(self, _cmd) : NO;
 }
 
 static BOOL (*gOrigPlanetShowLab)(id, SEL);
 static BOOL HookPlanetShowLab(id self, SEL _cmd) {
-    if (SoulPurifyItemOn(kFxPurifyCardLab, NO)) return NO;
+    if (SoulPurifyItemOn(kSoulPurifyCardExplore, NO)) return NO;
     return gOrigPlanetShowLab ? gOrigPlanetShowLab(self, _cmd) : NO;
 }
 
@@ -552,9 +547,9 @@ BOOL SoulInstallPurifyHooks(void) {
     if (gPurifyDone) return YES;
     BOOL any = NO;
     if (HookHideOnWindow("_TtC12SOMainSquare24SOMainSquareFloatingBall",
-                         ^BOOL { return SoulPurifyItemOn(kFxPurifyFloatingBall, YES); })) any = YES;
+                         ^BOOL { return SoulPurifyItemOn(kSoulPurifyFloatingBall, YES); })) any = YES;
     if (HookHideOnWindow("PlanetLuckyView",
-                         ^BOOL { return SoulPurifyItemOn(kFxPurifyLuckyBag, YES); })) any = YES;
+                         ^BOOL { return SoulPurifyItemOn(kSoulPurifyLuckyBag, YES); })) any = YES;
 
     Class guideMgr = objc_getClass("SOChatListTopRecommendGuideManager");
     if (guideMgr) {

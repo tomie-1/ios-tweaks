@@ -1,124 +1,193 @@
 #import "Config.h"
 
-// 统一命名：soulfx_<功能>（不带版本后缀；改名走 SoulCfgMigrate 迁移）
-NSString * const kDiceEnabledKey     = @"soulfx_dice_enabled";
-NSString * const kRecallBlockedKey   = @"soulfx_recall_blocked";
-NSString * const kLegacyRecallBlockedKey = @"soul_fx_recall_blocked_v1";
+NSString * const kSoulDiceEnabled         = @"dice_enabled";
+NSString * const kSoulRecallBlocked       = @"recall_blocked";
+NSString * const kSoulLegacyRecallBlocked = @"soul_fx_recall_blocked_v1";
 
-NSString * const kFxSnapUnlock    = @"soulfx_snap_unlock";
-NSString * const kFxSaveNoWM      = @"soulfx_save_nowm";
-NSString * const kFxShareHome     = @"soulfx_share_home";
-NSString * const kFxAntiRecall    = @"soulfx_anti_recall";
-NSString * const kFxOwnRecall     = @"soulfx_own_recall";
-NSString * const kFxMuteMatchBgm  = @"soulfx_mute_match_bgm";
-NSString * const kFxBlockInput    = @"soulfx_block_input";
-NSString * const kFxGiftFree      = @"soulfx_gift_free";
-NSString * const kFxEtiquetteFree = @"soulfx_etiquette_free";
-NSString * const kFxDebugLog      = @"soulfx_debug_log";
+NSString * const kSoulSnapUnlock          = @"snap_unlock";
+NSString * const kSoulSaveNoWM            = @"save_nowm";
+NSString * const kSoulShareHome           = @"share_home";
+NSString * const kSoulAntiRecall          = @"anti_recall";
+NSString * const kSoulOwnRecall           = @"own_recall";
+NSString * const kSoulMuteMatchBgm        = @"mute_match_bgm";
+NSString * const kSoulBlockInput          = @"block_input";
+NSString * const kSoulGiftFree            = @"gift_free";
+NSString * const kSoulEtiquetteFree       = @"etiquette_free";
+NSString * const kSoulDebugLog            = @"debug_log";
 
-// —— 2026-10-08 新增批次 ——
-NSString * const kFxPickerFree    = @"soulfx_picker_free";
-NSString * const kFxNoSplashAd    = @"soulfx_no_splash_ad";
-NSString * const kFxNoTeenPopup   = @"soulfx_no_teen_popup";
-NSString * const kFxNoAds         = @"soulfx_no_ads";
-NSString * const kFxAutoVoiceText = @"soulfx_auto_voice_text";
-NSString * const kFxBlockRead     = @"soulfx_block_read";
-NSString * const kFxNoCloseFriend = @"soulfx_no_close_friend";
-NSString * const kFxClearNotif    = @"soulfx_clear_notif";
-NSString * const kFxVoiceUnlock   = @"soulfx_voice_unlock";
-NSString * const kFxPurifyUI            = @"soulfx_purify_ui";
-NSString * const kFxPurifyGlobalPopup   = @"soulfx_purify_global_popup";
-NSString * const kFxPurifyFloatingBall  = @"soulfx_purify_floating_ball";
-NSString * const kFxPurifyChatGuide     = @"soulfx_purify_chat_guide";
-NSString * const kFxPurifyTunTun        = @"soulfx_purify_tuntun";
-NSString * const kFxPurifyLuckyBag      = @"soulfx_purify_lucky_bag";
-NSString * const kFxPurifyFollowRooms   = @"soulfx_purify_follow_rooms";
-NSString * const kFxPurifyCardParty     = @"soulfx_purify_card_party";
-NSString * const kFxPurifyCardMask      = @"soulfx_purify_card_mask";
-NSString * const kFxPurifyCardTavern    = @"soulfx_purify_card_tavern";
-NSString * const kFxPurifyCardLoveBell  = @"soulfx_purify_card_lovebell";
-NSString * const kFxPurifyCardGroup     = @"soulfx_purify_card_group";
-NSString * const kFxPurifyCardCampus    = @"soulfx_purify_card_campus";
-NSString * const kFxPurifyCardLab       = @"soulfx_purify_card_lab";
-NSString * const kFxPurifyCardVoice     = @"soulfx_purify_card_voice";
-NSString * const kFxPurifyCardSoul      = @"soulfx_purify_card_soul";
-NSString * const kFxBlockScreenshotAudit = @"soulfx_block_screenshot_audit";
-NSString * const kSoulConfigDidImportNotification = @"SoulFXConfigDidImportNotification";
+NSString * const kSoulPickerFree          = @"picker_free";
+NSString * const kSoulNoSplashAd          = @"no_splash_ad";
+NSString * const kSoulNoTeenPopup         = @"no_teen_popup";
+NSString * const kSoulNoAds               = @"no_ads";
+NSString * const kSoulAutoVoiceText       = @"auto_voice_text";
+NSString * const kSoulBlockRead           = @"block_read";
+NSString * const kSoulNoCloseFriend       = @"no_close_friend";
+NSString * const kSoulClearNotif          = @"clear_notif";
+NSString * const kSoulVoiceUnlock         = @"voice_unlock";
+NSString * const kSoulPurifyUI            = @"purify_ui";
+NSString * const kSoulPurifyGlobalPopup   = @"purify_global_popup";
+NSString * const kSoulPurifyFloatingBall  = @"purify_floating_ball";
+NSString * const kSoulPurifyChatGuide     = @"purify_chat_guide";
+NSString * const kSoulPurifyTunTun        = @"purify_tuntun";
+NSString * const kSoulPurifyLuckyBag      = @"purify_lucky_bag";
+NSString * const kSoulPurifyFollowRooms   = @"purify_follow_rooms";
+NSString * const kSoulPurifyCardParty     = @"purify_card_party";
+NSString * const kSoulPurifyCardMask      = @"purify_card_mask";
+NSString * const kSoulPurifyCardTavern    = @"purify_card_tavern";
+NSString * const kSoulPurifyCardLoveBell  = @"purify_card_lovebell";
+NSString * const kSoulPurifyCardExplore   = @"purify_card_explore";
+NSString * const kSoulPurifyCardVoice     = @"purify_card_voice";
+NSString * const kSoulPurifyCardSoul      = @"purify_card_soul";
+NSString * const kSoulBlockScreenshotAudit = @"block_screenshot_audit";
+NSString * const kSoulConfigDidImportNotification = @"SoulTweakConfigDidImportNotification";
+
+NSString * const kSoulMessageTime         = @"message_time";
+static NSString * const kTimeStyleKey         = @"time_style";
+static NSString * const kTimeScopeKey         = @"time_scope";
+static NSString * const kTimeHideNativeKey    = @"time_hide_native";
+static NSString * const kTimeCustomPatternKey = @"time_custom_pattern";
+
+const NSInteger kSoulTimeStyleCustom = 5;
+static const NSInteger kTimeStyleCount = 6;
 
 #pragma mark - 插件独立目录（不写 App 自身配置）
 
-// 插件所有数据统一放在 <App容器>/Library/Preferences/SoulFX/
-//   config.plist  开关配置
-//   soulfx.log    调试日志（开关打开后才写）
-//   recall.plist  防撤回角标记录
-//   skip.txt      调试跳过分组
-static NSString *SoulFXDir(void) {
+// 插件所有数据统一放在 <App容器>/Library/Preferences/SoulTweak/
+//   config.plist   开关配置
+//   soultweak.log  调试日志（开关打开后才写）
+//   recall.plist   防撤回角标记录
+//   skip.txt       调试跳过分组
+static NSString *SoulDataDir(void) {
     static NSString *dir = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        dir = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Preferences/SoulFX"];
-        [[NSFileManager defaultManager] createDirectoryAtPath:dir
-                                  withIntermediateDirectories:YES attributes:nil error:NULL];
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSString *prefs = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Preferences"];
+        dir = [prefs stringByAppendingPathComponent:@"SoulTweak"];
+        [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:NULL];
+        // 首次升级自动迁移旧 SoulFX 目录文件（不丢失现有配置与撤回记录）
+        NSString *legacyDir = [prefs stringByAppendingPathComponent:@"SoulFX"];
+        if ([fm fileExistsAtPath:legacyDir]) {
+            for (NSString *name in @[@"config.plist", @"recall.plist", @"skip.txt"]) {
+                NSString *src = [legacyDir stringByAppendingPathComponent:name];
+                NSString *dst = [dir stringByAppendingPathComponent:name];
+                if ([fm fileExistsAtPath:src] && ![fm fileExistsAtPath:dst]) {
+                    [fm copyItemAtPath:src toPath:dst error:NULL];
+                }
+            }
+        }
     });
     return dir;
 }
-NSString *SoulFXPath(NSString *name) {
-    return [SoulFXDir() stringByAppendingPathComponent:name];
+
+NSString *SoulDataPath(NSString *name) {
+    return [SoulDataDir() stringByAppendingPathComponent:name];
 }
 
 static NSMutableDictionary *gSoulCfg = nil;
 static NSLock *gSoulCfgLock = nil;
 
-// 旧键名 -> 新键名（v1 时代用 soul_ / soul_fx_ 前缀 + _v1 后缀）
+// 兼容旧版键名（soulfx_* 与 v1 soul_fx_*_v1）
 static NSDictionary<NSString *, NSString *> *SoulLegacyKeyMap(void) {
     static NSDictionary *m = nil;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        m = @{ @"soul_dice_tweak_enabled_v1": kDiceEnabledKey,
-               @"soul_fx_snap_unlock_v1": kFxSnapUnlock,
-               @"soul_fx_snap_multi_v1": kFxSnapUnlock,
-               @"soul_fx_save_nowm_v1": kFxSaveNoWM,
-               @"soul_fx_share_free_v1": kFxSaveNoWM,
-               @"soul_fx_share_home_v1": kFxShareHome,
-               @"soul_fx_anti_recall_v1": kFxAntiRecall,
-               @"soul_fx_own_recall_v1": kFxOwnRecall,
-               @"soul_fx_mute_match_bgm_v1": kFxMuteMatchBgm,
-               @"soul_fx_block_input_v1": kFxBlockInput,
-               @"soul_fx_block_view_v1": kFxBlockInput,
-               @"soul_fx_gift_free_v1": kFxGiftFree,
-               @"soul_fx_qiyu_free_v1": kFxGiftFree,
-               @"soul_fx_etiquette_free_v1": kFxEtiquetteFree,
-               @"soulfx_snap_multi": kFxSnapUnlock,
-               @"soulfx_share_free": kFxSaveNoWM,
-               @"soulfx_block_view": kFxBlockInput,
-               @"soulfx_qiyu_free": kFxGiftFree,
-               @"soulfx_group_recall": kFxAntiRecall };
+        m = @{
+            @"soul_dice_tweak_enabled_v1": kSoulDiceEnabled,
+            @"soul_fx_snap_unlock_v1": kSoulSnapUnlock,
+            @"soul_fx_snap_multi_v1": kSoulSnapUnlock,
+            @"soul_fx_save_nowm_v1": kSoulSaveNoWM,
+            @"soul_fx_share_free_v1": kSoulSaveNoWM,
+            @"soul_fx_share_home_v1": kSoulShareHome,
+            @"soul_fx_anti_recall_v1": kSoulAntiRecall,
+            @"soul_fx_own_recall_v1": kSoulOwnRecall,
+            @"soul_fx_mute_match_bgm_v1": kSoulMuteMatchBgm,
+            @"soul_fx_block_input_v1": kSoulBlockInput,
+            @"soul_fx_block_view_v1": kSoulBlockInput,
+            @"soul_fx_gift_free_v1": kSoulGiftFree,
+            @"soul_fx_qiyu_free_v1": kSoulGiftFree,
+            @"soul_fx_etiquette_free_v1": kSoulEtiquetteFree,
+            @"soulfx_dice_enabled": kSoulDiceEnabled,
+            @"soulfx_snap_unlock": kSoulSnapUnlock,
+            @"soulfx_snap_multi": kSoulSnapUnlock,
+            @"soulfx_save_nowm": kSoulSaveNoWM,
+            @"soulfx_share_free": kSoulSaveNoWM,
+            @"soulfx_share_home": kSoulShareHome,
+            @"soulfx_anti_recall": kSoulAntiRecall,
+            @"soulfx_group_recall": kSoulAntiRecall,
+            @"soulfx_own_recall": kSoulOwnRecall,
+            @"soulfx_mute_match_bgm": kSoulMuteMatchBgm,
+            @"soulfx_block_input": kSoulBlockInput,
+            @"soulfx_block_view": kSoulBlockInput,
+            @"soulfx_gift_free": kSoulGiftFree,
+            @"soulfx_qiyu_free": kSoulGiftFree,
+            @"soulfx_etiquette_free": kSoulEtiquetteFree,
+            @"soulfx_debug_log": kSoulDebugLog,
+            @"soulfx_picker_free": kSoulPickerFree,
+            @"soulfx_no_splash_ad": kSoulNoSplashAd,
+            @"soulfx_no_teen_popup": kSoulNoTeenPopup,
+            @"soulfx_no_ads": kSoulNoAds,
+            @"soulfx_auto_voice_text": kSoulAutoVoiceText,
+            @"soulfx_block_read": kSoulBlockRead,
+            @"soulfx_no_close_friend": kSoulNoCloseFriend,
+            @"soulfx_clear_notif": kSoulClearNotif,
+            @"soulfx_voice_unlock": kSoulVoiceUnlock,
+            @"soulfx_message_time": kSoulMessageTime,
+            @"soulfx_time_style": kTimeStyleKey,
+            @"soulfx_time_scope": kTimeScopeKey,
+            @"soulfx_time_hide_native": kTimeHideNativeKey,
+            @"soulfx_time_custom_pattern": kTimeCustomPatternKey,
+            @"soulfx_block_screenshot_audit": kSoulBlockScreenshotAudit,
+            @"soulfx_purify_ui": kSoulPurifyUI,
+            @"soulfx_purify_global_popup": kSoulPurifyGlobalPopup,
+            @"soulfx_purify_floating_ball": kSoulPurifyFloatingBall,
+            @"soulfx_purify_chat_guide": kSoulPurifyChatGuide,
+            @"soulfx_purify_tuntun": kSoulPurifyTunTun,
+            @"soulfx_purify_lucky_bag": kSoulPurifyLuckyBag,
+            @"soulfx_purify_follow_rooms": kSoulPurifyFollowRooms,
+            @"soulfx_purify_card_party": kSoulPurifyCardParty,
+            @"soulfx_purify_card_mask": kSoulPurifyCardMask,
+            @"soulfx_purify_card_tavern": kSoulPurifyCardTavern,
+            @"soulfx_purify_card_lovebell": kSoulPurifyCardLoveBell,
+            @"soulfx_purify_card_voice": kSoulPurifyCardVoice,
+            @"soulfx_purify_card_soul": kSoulPurifyCardSoul
+        };
     });
     return m;
 }
 
-// 启动时把旧键名统一成新键名，来源三处：现有 config.plist、App 自身 NSUserDefaults、旧 suite。
-// 幂等：新键已存在就只删旧键；日期类键是字符串，按原类型保留。
 static void SoulCfgMigrate(void) {
-    // 旧版分开的日志偏好不自动开启调试，保留用户已有的统一开关；同步清理已移除的旧键。
-    [gSoulCfg removeObjectsForKeys:@[@"soul_fx_net_log_v1", @"soulfx_net_log", @"soulfx_file_log", @"soulfx_auto_read"]];
+    // 清理已废弃的旧日志与已合并拆分的旧叠卡键（保持干净，不自动误开调试日志）
+    [gSoulCfg removeObjectsForKeys:@[
+        @"soul_fx_net_log_v1", @"soulfx_net_log", @"soulfx_file_log", @"soulfx_auto_read",
+        @"soulfx_purify_card_group", @"soulfx_purify_card_campus", @"soulfx_purify_card_lab"
+    ]];
     NSUserDefaults *std = [NSUserDefaults standardUserDefaults];
     NSUserDefaults *old = [[NSUserDefaults alloc] initWithSuiteName:@"com.soulapp.soulfx"];
+    NSSet *intKeys = [NSSet setWithArray:@[kTimeStyleKey, kTimeScopeKey]];
     [SoulLegacyKeyMap() enumerateKeysAndObjectsUsingBlock:^(NSString *oldKey, NSString *newKey, BOOL *stop) {
         if (gSoulCfg[newKey] == nil) {
             id v = gSoulCfg[oldKey];
             if (v == nil) v = [std objectForKey:oldKey];
             if (v == nil) v = [old objectForKey:oldKey];
-            if (v != nil) gSoulCfg[newKey] = [v isKindOfClass:[NSString class]] ? v : @([v boolValue]);
+            if (v != nil) {
+                if ([v isKindOfClass:NSString.class]) {
+                    gSoulCfg[newKey] = v;
+                } else if ([intKeys containsObject:newKey]) {
+                    gSoulCfg[newKey] = @([v integerValue]);
+                } else {
+                    gSoulCfg[newKey] = @([v boolValue]);
+                }
+            }
         }
         [gSoulCfg removeObjectForKey:oldKey];
     }];
-    NSDictionary *rec = [NSDictionary dictionaryWithContentsOfFile:SoulFXPath(@"recall.plist")];
-    if (rec[kRecallBlockedKey] == nil) {
-        id arr = rec[kLegacyRecallBlockedKey];
-        if (arr == nil) arr = [old arrayForKey:kLegacyRecallBlockedKey];
+    NSDictionary *rec = [NSDictionary dictionaryWithContentsOfFile:SoulDataPath(@"recall.plist")];
+    if (rec[kSoulRecallBlocked] == nil) {
+        id arr = rec[@"soulfx_recall_blocked"] ?: rec[kSoulLegacyRecallBlocked];
+        if (arr == nil) arr = [old arrayForKey:kSoulLegacyRecallBlocked];
         if ([arr isKindOfClass:[NSArray class]] && [arr count]) {
-            [@{kRecallBlockedKey: arr} writeToFile:SoulFXPath(@"recall.plist") atomically:YES];
+            [@{kSoulRecallBlocked: arr} writeToFile:SoulDataPath(@"recall.plist") atomically:YES];
         }
     }
 }
@@ -127,14 +196,15 @@ static void SoulCfgLoad(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         gSoulCfgLock = [NSLock new];
-        NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:SoulFXPath(@"config.plist")];
+        NSDictionary *saved = [NSDictionary dictionaryWithContentsOfFile:SoulDataPath(@"config.plist")];
         gSoulCfg = saved ? [saved mutableCopy] : [NSMutableDictionary dictionary];
         SoulCfgMigrate();
-        [gSoulCfg writeToFile:SoulFXPath(@"config.plist") atomically:YES];
+        [gSoulCfg writeToFile:SoulDataPath(@"config.plist") atomically:YES];
     });
 }
+
 static void SoulCfgSave(void) {
-    [gSoulCfg writeToFile:SoulFXPath(@"config.plist") atomically:YES];
+    [gSoulCfg writeToFile:SoulDataPath(@"config.plist") atomically:YES];
 }
 
 BOOL SoulDef(NSString *key) {
@@ -144,6 +214,7 @@ BOOL SoulDef(NSString *key) {
     [gSoulCfgLock unlock];
     return v;
 }
+
 BOOL SoulPurifyStoredOn(NSString *key, BOOL defaultOn) {
     SoulCfgLoad();
     [gSoulCfgLock lock];
@@ -152,10 +223,12 @@ BOOL SoulPurifyStoredOn(NSString *key, BOOL defaultOn) {
     [gSoulCfgLock unlock];
     return v;
 }
+
 BOOL SoulPurifyItemOn(NSString *key, BOOL defaultOn) {
-    if (!SoulDef(kFxPurifyUI)) return NO;
+    if (!SoulDef(kSoulPurifyUI)) return NO;
     return SoulPurifyStoredOn(key, defaultOn);
 }
+
 NSObject *SoulLogMonitor(void) {
     static NSObject *monitor;
     static dispatch_once_t once;
@@ -172,21 +245,12 @@ static void SoulStoreNumber(NSString *key, NSNumber *value) {
 }
 
 void SoulSaveSwitch(NSString *key, BOOL on) {
-    if ([key isEqualToString:kFxDebugLog]) {
+    if ([key isEqualToString:kSoulDebugLog]) {
         @synchronized (SoulLogMonitor()) { SoulStoreNumber(key, @(on)); }
     } else {
         SoulStoreNumber(key, @(on));
     }
 }
-
-NSString * const kFxMessageTime = @"soulfx_message_time";
-static NSString * const kTimeStyleKey = @"soulfx_time_style";
-static NSString * const kTimeScopeKey = @"soulfx_time_scope";
-static NSString * const kTimeHideNativeKey = @"soulfx_time_hide_native";
-static NSString * const kTimeCustomPatternKey = @"soulfx_time_custom_pattern";
-
-const NSInteger kSoulTimeStyleCustom = 5;
-static const NSInteger kTimeStyleCount = 6;
 
 NSInteger SoulTimeStyle(void) {
     SoulCfgLoad();
@@ -275,17 +339,17 @@ static NSArray<NSString *> *SoulExportableBoolKeys(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         keys = @[
-            kDiceEnabledKey, kFxAutoVoiceText, kFxMessageTime, kFxAntiRecall,
-            kFxOwnRecall, kFxNoCloseFriend, kFxGiftFree, kFxEtiquetteFree,
-            kFxBlockRead, kFxBlockInput, kFxBlockScreenshotAudit, kFxClearNotif,
-            kFxSaveNoWM, kFxShareHome, kFxPickerFree, kFxSnapUnlock,
-            kFxNoSplashAd, kFxNoAds, kFxPurifyUI,
-            kFxPurifyGlobalPopup, kFxPurifyFloatingBall, kFxPurifyChatGuide,
-            kFxPurifyTunTun, kFxPurifyLuckyBag, kFxPurifyFollowRooms,
-            kFxPurifyCardParty, kFxPurifyCardMask, kFxPurifyCardTavern,
-            kFxPurifyCardLoveBell, kFxPurifyCardGroup, kFxPurifyCardCampus,
-            kFxPurifyCardLab, kFxPurifyCardVoice, kFxPurifyCardSoul,
-            kFxNoTeenPopup, kFxMuteMatchBgm, kFxVoiceUnlock, kFxDebugLog
+            kSoulDiceEnabled, kSoulAutoVoiceText, kSoulMessageTime, kSoulAntiRecall,
+            kSoulOwnRecall, kSoulNoCloseFriend, kSoulGiftFree, kSoulEtiquetteFree,
+            kSoulBlockRead, kSoulBlockInput, kSoulBlockScreenshotAudit, kSoulClearNotif,
+            kSoulSaveNoWM, kSoulShareHome, kSoulPickerFree, kSoulSnapUnlock,
+            kSoulNoSplashAd, kSoulNoAds, kSoulPurifyUI,
+            kSoulPurifyGlobalPopup, kSoulPurifyFloatingBall, kSoulPurifyChatGuide,
+            kSoulPurifyTunTun, kSoulPurifyLuckyBag, kSoulPurifyFollowRooms,
+            kSoulPurifyCardParty, kSoulPurifyCardMask, kSoulPurifyCardTavern,
+            kSoulPurifyCardLoveBell, kSoulPurifyCardExplore,
+            kSoulPurifyCardVoice, kSoulPurifyCardSoul,
+            kSoulNoTeenPopup, kSoulMuteMatchBgm, kSoulVoiceUnlock, kSoulDebugLog
         ];
     });
     return keys;
@@ -299,8 +363,8 @@ NSString *SoulExportConfigJSON(NSInteger *exportedCount) {
     static dispatch_once_t dtOnce;
     dispatch_once(&dtOnce, ^{
         defaultTruePurify = [NSSet setWithArray:@[
-            kFxPurifyGlobalPopup, kFxPurifyFloatingBall, kFxPurifyChatGuide,
-            kFxPurifyTunTun, kFxPurifyLuckyBag, kFxPurifyFollowRooms
+            kSoulPurifyGlobalPopup, kSoulPurifyFloatingBall, kSoulPurifyChatGuide,
+            kSoulPurifyTunTun, kSoulPurifyLuckyBag, kSoulPurifyFollowRooms
         ]];
     });
     [gSoulCfgLock lock];
@@ -325,7 +389,7 @@ NSString *SoulExportConfigJSON(NSInteger *exportedCount) {
 
     NSDictionary *payload = @{
         @"format": @"soultweak.config",
-        @"version": @1,
+        @"version": @2,
         @"switches": switches,
         @"time": @{
             @"style": @(style),
@@ -366,13 +430,16 @@ static NSDictionary *SoulParseConfigPayload(NSString *json, NSInteger *validCoun
         return nil;
     }
     NSSet<NSString *> *allowed = [NSSet setWithArray:SoulExportableBoolKeys()];
+    NSDictionary<NSString *, NSString *> *legacy = SoulLegacyKeyMap();
     NSMutableDictionary *staged = [NSMutableDictionary dictionary];
     id switches = root[@"switches"];
     if ([switches isKindOfClass:NSDictionary.class]) {
         [(NSDictionary *)switches enumerateKeysAndObjectsUsingBlock:^(id key, id val, BOOL *stop) {
-            if (![key isKindOfClass:NSString.class] || ![allowed containsObject:key]) return;
-            if (![val isKindOfClass:NSNumber.class]) return;
-            staged[key] = @([val boolValue]);
+            if (![key isKindOfClass:NSString.class] || ![val isKindOfClass:NSNumber.class]) return;
+            NSString *k = (NSString *)key;
+            if (![allowed containsObject:k]) k = legacy[k];
+            if (!k || ![allowed containsObject:k]) return;
+            staged[k] = @([val boolValue]);
         }];
     }
     id timeObj = root[@"time"];

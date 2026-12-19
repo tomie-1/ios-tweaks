@@ -8,7 +8,7 @@ static BOOL gDidEnterBackground = NO;
 static BOOL gClearedOnLaunch = NO;
 
 static void SoulClearDeliveredNotifications(NSString *reason) {
-    if (!SoulDef(kFxClearNotif)) return;
+    if (!SoulDef(kSoulClearNotif)) return;
     [[UNUserNotificationCenter currentNotificationCenter] removeAllDeliveredNotifications];
     SoulLog(@"clear-notif: delivered notifications cleared (%@)", reason);
 }
