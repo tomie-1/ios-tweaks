@@ -16,7 +16,7 @@ SHA512: 6a19a5ccde22c5f9e43463fa38884a591064f4ff51ddaa257d04960244dbece20a3cf7d2
 
 Package: com.tomie.soultweak
 Name: SoulTweak
-Version: 2.2.0
+Version: 2.2.1
 Architecture: iphoneos-arm
 Description: SOUL 6.17-6.46 iOS tweak (arm64 + arm64e)
 Maintainer: soulfx
@@ -26,11 +26,11 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm/com.tomie.soultweak_iphoneos-arm.deb
-Size: 76896
-MD5sum: 1f9bf55133c923c107960c9630824c46
-SHA1: 867363484bf5b3fdb06d0b24ade3ae642e876541
-SHA256: d17e8733fd63a0dd8bd7c79a49895a1b36f0dede08dd7d3ee8227994dcd01d1a
-SHA512: 8d5b5b909c2cdba5f994fb6f2d123aeb7227a1e2b6b196a2ba8a1576c5f0c2ef93455b23b971d4cab4fc87f616e71a373e5daeca03abc8551eeabbebf5094890
+Size: 78392
+MD5sum: ec48ba2b883b393f9dacf7964cd8712d
+SHA1: 9aea177988cc806880233ecce6cbb8045fa12ae9
+SHA256: dfd9e4836a1e899125d71d7dedfdc72150bf6c9016855a9c58bc29b0bf032311
+SHA512: 2b1205662586b74803eb2744c946d57c331a2aa76ae61a31a98b49bde4a4d3572a1bada9966fac9df17b450ce21439a32444a1e4be191edabd077da8bd6d823c
 
 Package: com.tomie.termkeys
 Name: TermKeys
@@ -98,7 +98,7 @@ SHA512: b4d3c184eeb7697f4aa9b1f8000cb907c4164b9ccb3ec30631567c6a5085058059da56ad
 
 Package: com.tomie.soultweak
 Name: SoulTweak
-Version: 2.2.0
+Version: 2.2.1
 Architecture: iphoneos-arm64
 Description: SOUL 6.17-6.46 iOS tweak (arm64 + arm64e)
 Maintainer: soulfx
@@ -108,11 +108,11 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm64/com.tomie.soultweak_iphoneos-arm64.deb
-Size: 76980
-MD5sum: 3a895aefe488547fec4c416ebdc9e9ef
-SHA1: b1db3305bd91ff26a516e05eb597d2a2e2d2afcd
-SHA256: 2bbe4074f0d2125dd2d3870a6fc60dbc2883eef8688595e0c6600d4721c86aba
-SHA512: 21326935f5dd5b608f5ee7d120f59ab550feb726277ce1ef47dccf8953d0c493a5b6ea69f1baa183845a127cab4089200216349df4f1b6914b44a37f3d5fd37b
+Size: 78484
+MD5sum: 19d515c78ccabcafb97ae86dada12e84
+SHA1: 1b3c213b7b9734d873818f7238877787ab193e07
+SHA256: 5fb154c6b55995b585dda792b8fd2b35354ae321ff0d9fc597a5c80eb9f60755
+SHA512: 76d6a337af1b5803fb7853116001efe64fda34abf7aef759b280c23a89ccf29d8cff4dc27d4e500df794e7d2c9e453fd6adcf563784d4223e1e2a6f83763f945
 
 Package: com.tomie.termkeys
 Name: TermKeys
@@ -180,7 +180,7 @@ SHA512: 8913708247efcbafe7710cab6c3358fb373d41900c01e09cb651293b6ccff779ae973e43
 
 Package: com.tomie.soultweak
 Name: SoulTweak
-Version: 2.2.0
+Version: 2.2.1
 Architecture: iphoneos-arm64e
 Description: SOUL 6.17-6.46 iOS tweak (arm64 + arm64e)
 Maintainer: soulfx
@@ -190,11 +190,11 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm64e/com.tomie.soultweak_iphoneos-arm64e.deb
-Size: 76896
-MD5sum: 07159a44d12b6750e39896cadb30e153
-SHA1: 1ee06b094e52fbc687022222bca60aae7def279b
-SHA256: add45613be0ca070aac52c3462950016e7b6db9f4a1364dc5bf0de59ac67d89c
-SHA512: a3d326c4ddb9d475c8f178915414c667cdd895957de21bdc9a3a2a567954e2b952f8cc69c415e3ae77f031305146fc0862d6e885ba64e6548c942bc9875c1278
+Size: 78392
+MD5sum: c62627ad978a99bce6c325a6a9263f9e
+SHA1: 61e7c321986e2d187b6d20bd81b876fa1ad38a41
+SHA256: 752c9b19b3e56e8c27ba77954b5240656d85178bc504cf2e22a4a6263d9c3ec4
+SHA512: a53f6e606cbf77781d8eca35816a13bb06dbe54f380ddd22906d3d3a536a1b771fa73bb7fa59d5e7946d5c0b3313e6d10f01b92353c921f6bb0fc2c05c117d01
 
 Package: com.tomie.termkeys
 Name: TermKeys
