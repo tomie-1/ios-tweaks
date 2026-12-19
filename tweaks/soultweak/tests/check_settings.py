@@ -46,7 +46,9 @@ assert "self.search.placeholder" in menu and 'menu.search.text = @"";' in menu
 assert "UIStackViewDistributionFillEqually" in menu and "menu.detail = menu.groups[sender.tag]" in menu
 assert "navView" not in menu and "UIPanGestureRecognizer" in menu
 assert "UIView *host = vc.view;" in menu and "SoulRemoveEntry" in read("SoulTweak.m")
-assert "SoulInstallTabLongPress" in menu and "NewTabBarController" in read("SoulTweak.m")
+assert "SoulInstallTabLongPress" in menu and "customTabBarView" in menu and "NewTabBarController" in read("SoulTweak.m")
+assert "kLoveBellInsnVaddr" not in read("SoulTweak.m")
+assert "SoulResolveLoveBellPatch" in read("SoulTweak.m") and "_TtC3ACC19SOUserNewHomepageVC" in read("SoulTweak.m")
 picker = read("UI/Settings.m")
 assert "xmark" not in picker and "UIControl *background" not in picker
 assert "@[cancel, sendBtn]" in picker
