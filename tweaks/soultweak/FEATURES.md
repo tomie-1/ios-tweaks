@@ -10,7 +10,7 @@
 |---|---|---|---|---|
 |骰子与猜拳|dice_enabled|关|dice|与选择面板联动，检查取消后能否重新弹出|
 |语音自动转文字|auto_voice_text|关|autovoice|私聊已增加模型和消息 ID 核对，需快速滚动验证|
-|消息时间|message_time|关|time|支持五种格式（含年到秒）及三种显示方式：仅原生时间条、精简气泡时间、每条完整显示|
+|消息时间|message_time|关|time|支持五种预设（含年到秒）+ 自定义格式及三种显示方式：仅原生时间条、精简气泡时间、每条完整显示|
 |消息防撤回|anti_recall|关|recall / Features/RecallBadge.m|群聊已合并为单次注册，grouprecall 仍可单独跳过群聊；私聊标签已适配卡片底栏与各类消息锚点|
 |超时撤回自己的消息|own_recall|关|ownrecall|未配置时关闭。仅允许首个签名相符的消息类，其他类型走原菜单|
 |隐藏挚友邀请|no_close_friend|关|closefriend|仅匹配 6.17.0 的 `AudioMatchChatViewController`；6.46.0 已移除该原生类并迁移至 RN，安全跳过|
@@ -23,7 +23,8 @@
 |---|---|---|---|---|
 |禁止已读回执|block_read|关|blockread|真机已验证有效|
 |隐藏输入与访问状态|block_input|关|dice / blockview|输入与主页分两路注册，输入依赖骰子分组|
-|回前台清理通知|clear_notif|关|Features/Notifications.m|已拆分，检查每次回前台是否只处理一次|
+|拦截私聊截屏上报|block_screenshot_audit|关|screenshotaudit / Features/ScreenshotAudit.m|拦截 6.46+ `_TtC15SoulPrivateChat26SOPCScreenshotAuditManager` 截屏审计（`chat/spam/snapshotCheck` 与 RN 弹窗），开关实时生效|
+|回前台清理通知|clear_notif|关|Features/Notifications.m|已改为区分真正从后台切回与冷启动，不再因控制中心或系统弹窗关闭误触发|
 
 ## 分享
 
@@ -39,7 +40,8 @@
 |功能|键名|默认|注册组或文件|注意事项|
 |---|---|---|---|---|
 |跳过开屏广告|no_splash_ad|关|splash|与普通广告独立，检查冷启动|
-|隐藏应用内广告|no_ads|关|ads|已修正悬浮广告 BOOL 返回类型，搜索回调仍待核实|
+|隐藏应用内广告|no_ads|关|ads / Features/AdPurify.m|已拆至独立模块并补齐 6.46+ 聊天/个人/搜索/信息流/加速弹窗广告视图与顶部/关注流广告位|
+|界面净化|purify_ui|关|purify / Features/AdPurify.m|二级页按模块独立开关：全局活动/Furion 弹窗、广场悬浮球、聊天推荐引导、问问豚豚、星球福袋红点、关注页语聊房及星球 6 张卡片（数据源过滤，自动重排）|
 
 ## 其他
 

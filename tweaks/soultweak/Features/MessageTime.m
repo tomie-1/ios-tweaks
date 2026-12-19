@@ -39,16 +39,22 @@ NSArray<NSString *> *SoulTimePatterns(void) {
     return @[@"HH:mm", @"HH:mm:ss", @"MM-dd HH:mm", @"yyyy-MM-dd HH:mm", @"yyyy-MM-dd HH:mm:ss"];
 }
 
+static NSString *SoulPatternForStyle(NSInteger style) {
+    if (style == kSoulTimeStyleCustom) return SoulCustomTimePattern();
+    NSArray<NSString *> *patterns = SoulTimePatterns();
+    if (style < 0 || style >= (NSInteger)patterns.count) style = 0;
+    return patterns[style];
+}
+
 // Only used on the main thread, including the preview in settings.
 NSString *SoulFormatTime(NSDate *date, NSInteger style) {
-    NSArray *patterns = SoulTimePatterns();
-    if (style < 0 || style >= (NSInteger)patterns.count) style = 0;
+    NSString *pattern = SoulPatternForStyle(style);
     static NSDateFormatter *formatter;
     if (!formatter) {
         formatter = [NSDateFormatter new];
         formatter.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
     }
-    if (![formatter.dateFormat isEqualToString:patterns[style]]) formatter.dateFormat = patterns[style];
+    if (![formatter.dateFormat isEqualToString:pattern]) formatter.dateFormat = pattern;
     NSTimeZone *zone = NSTimeZone.localTimeZone;
     if (![formatter.timeZone isEqual:zone]) formatter.timeZone = zone;
     return [formatter stringFromDate:date];
@@ -56,10 +62,8 @@ NSString *SoulFormatTime(NSDate *date, NSInteger style) {
 
 // Compact single-line time for regular bubbles (keeps HH:mm or HH:mm:ss without repeating the date).
 NSString *SoulFormatCompactTime(NSDate *date, NSInteger style) {
-    NSArray *patterns = SoulTimePatterns();
-    if (style < 0 || style >= (NSInteger)patterns.count) style = 0;
-    NSString *pattern = patterns[style];
-    NSInteger compactStyle = [pattern containsString:@"ss"] ? 1 : 0;
+    NSString *pattern = SoulPatternForStyle(style);
+    NSInteger compactStyle = [pattern containsString:@"s"] ? 1 : 0;
     return SoulFormatTime(date, compactStyle);
 }
 
