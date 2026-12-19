@@ -57,6 +57,7 @@ REA 识别了 arm64 主程序。类分析后端不可用，以下结果来自对
 - 设置网页的 getUrl（0x6a9bea4）会访问列表项 url。navView（0x6a9a228）含右侧按钮回调，需真机检查与原有按钮是否重叠。入口仍依赖网页 URL。
 - 私聊已读方法（0x5e0b2c0）同时引用 sendSingleReadIMMessage:to: 和 clearUnreadCountWithId:。已移除未生效的自动标记已读，仅保留真机确认有效的禁止已读回执。
 - 私聊语音刷新（0x5b8675c）读取 voiceIMModel.word，按钮方法（0x5b889ec）使用 convertAudioBtnBlock。基类 model（0x5e51070）读取 msgLayout。新逻辑无法确认当前模型、消息 ID 或回调时会跳过本次操作。
+- 消息列表系统通知行 `_TtC12SoulChatList20SoulSystemNoticeCell`（`calculateLayout` 位于 `0x47959c4`）在测量副标题时传入 `maxHeight = DBL_MAX` 且仅做 `max(20.0, height)` 而无单行上限，遇到含换行符或折行的通知文本时 `contentFrame` 会膨胀到多行高度导致单行 `UILabel` 下沉错位；`Features/SystemNoticeLayoutFix.m`（注册组 `sysnoticefix`，无需额外开关）将其单行测量高度约束到 `ceil(font.lineHeight)`（不低于 20pt）。
 - 检查搜索与分组页显示相同的开关状态，清空搜索恢复当前分类。星环直接打开聊天，顶部切换五组，不需要先选择菜单。检查标题不重复、横屏按钮避开安全区，设置页星环可拖动且不会跟随到其他页面。首页、二级页和搜索键盘弹出时，点窗外关闭整个助手，点窗内空白不关闭。检查横竖屏、浅色及深色下标题的对比度。骰子和猜拳点击背景不应退出，取消后可重新打开，快速连点发送应只触发一次。
 
 ## 消息时间与界面验收

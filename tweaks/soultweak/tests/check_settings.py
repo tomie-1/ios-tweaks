@@ -81,6 +81,9 @@ assert "HH:mm:ss" in time_code and "yyyy-MM-dd HH:mm" in time_code and "yyyy-MM-
 assert "SOChatTimeTableViewCell" in main and "ProcessTimeBarLayouts" in main and "TimeBarAwareCellHeight" in main
 assert "SoulHideNativeTimeBar" in read("UI/Tools.m")
 assert "SoulInstallSnapUnlockHooks" in main and "NSURLSession" not in main
+assert "SoulInstallSystemNoticeLayoutFixHooks" in main
+sysnotice_code = read("Features/SystemNoticeLayoutFix.m")
+assert "_TtC12SoulChatList20SoulSystemNoticeCell" in sysnotice_code and "SoulSingleLineHeightCap" in sysnotice_code
 snap_code = read("Features/SnapUnlock.m")
 assert "SOSnapshotCountdownView" in snap_code and "videoPlayerCurrentDidPlayCompleted:" in snap_code
 assert "UISaveVideoAtPathToSavedPhotosAlbum" in snap_code and "UIImageWriteToSavedPhotosAlbum" in snap_code

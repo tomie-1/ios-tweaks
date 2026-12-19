@@ -18,6 +18,7 @@
 #import "Features/MessageTime.h"
 #import "Features/RecallBadge.h"
 #import "Features/SnapUnlock.h"
+#import "Features/SystemNoticeLayoutFix.h"
 #import "UI/Tools.h"
 
 static void SoulSyncLoveBellPatch(void);
@@ -1646,6 +1647,7 @@ static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"autovoice")) SoulRetryInstall(^BOOL{ return SoulInstallAutoVoiceHooks(); }, 24);
     if (!SoulSkipGroup(@"teen")) SoulRetryInstall(^BOOL{ return SoulInstallTeenHooks(); }, 24);
     if (!SoulSkipGroup(@"ads")) SoulRetryInstall(^BOOL{ return SoulInstallAdHooks(); }, 24);
+    if (!SoulSkipGroup(@"sysnoticefix")) SoulInstallSystemNoticeLayoutFixHooks();
     SoulInstallClearNotif();
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{ SoulSyncLoveBellPatch(); });
