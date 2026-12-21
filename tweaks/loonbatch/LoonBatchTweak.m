@@ -973,6 +973,12 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
     LNBLModeNodes = 3,
 };
 
+typedef NS_ENUM(NSInteger, LNBLFilter) {
+    LNBLFilterAll = 0,
+    LNBLFilterEnabled = 1,
+    LNBLFilterDisabled = 2,
+};
+
 @interface LNBatchCell : UITableViewCell
 @end
 
@@ -990,8 +996,11 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
 @interface LNBatchVC : UITableViewController <UIGestureRecognizerDelegate>
 @property (nonatomic, assign) LNBLMode mode;
 @property (nonatomic, weak) UIViewController *host;
-@property (nonatomic, strong) NSMutableArray *sections;   // @{title, items}
-@property (nonatomic, strong) NSMutableArray *selected;   // 指针比较
+@property (nonatomic, strong) NSMutableArray *allSections; // 未筛选的完整分组
+@property (nonatomic, strong) NSMutableArray *sections;    // 当前显示的 @{title, items}
+@property (nonatomic, assign) LNBLFilter filter;
+@property (nonatomic, strong) NSMutableArray *selected;    // 指针比较
+@property (nonatomic, strong) UIBarButtonItem *filterItem;
 @property (nonatomic, strong) UIBarButtonItem *selectAllItem;
 @property (nonatomic, strong) UIBarButtonItem *countItem;
 @property (nonatomic, strong) UIBarButtonItem *actionItem;
@@ -1027,6 +1036,12 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
 - (void)scheduleSectionSyncWithRemovals:(NSDictionary *)removals kinds:(NSArray *)kinds;
 - (void)refreshRuleArchive;
 - (BOOL)batchItemCanToggle:(id)item;
+- (BOOL)itemMatchesCurrentFilter:(id)item;
+- (void)rebuildVisibleSections;
+- (void)updateFilterItem;
+- (UIMenu *)buildFilterMenu;
+- (void)applyFilter:(LNBLFilter)filter;
+- (void)updateEmptyState;
 @end
 
 @implementation LNBatchVC
@@ -1036,6 +1051,7 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
     if (!self) return nil;
     _mode = mode;
     _host = host;
+    _allSections = [NSMutableArray array];
     _selected = [NSMutableArray array];
     return self;
 }
@@ -1066,6 +1082,10 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
     self.navigationItem.leftBarButtonItem =
         [[UIBarButtonItem alloc] initWithTitle:@"取消" style:UIBarButtonItemStylePlain
                                         target:self action:@selector(cancel)];
+    self.filterItem = [[UIBarButtonItem alloc] initWithTitle:@"筛选"
+                                                       style:UIBarButtonItemStylePlain
+                                                      target:nil action:nil];
+    self.filterItem.accessibilityLabel = @"筛选";
     [self setupToolbar];
     [self reloadData];
 }
@@ -1111,50 +1131,56 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    if (self.sections.count == 0) {
+    if (self.allSections.count == 0) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             [self reloadData];
-            if (self.sections.count == 0) {
-                UILabel *l = [[UILabel alloc] initWithFrame:self.tableView.bounds];
-                l.text = @"没有可管理的项目\n或配置尚未就绪，请返回列表后重试";
-                l.numberOfLines = 2;
-                l.textAlignment = NSTextAlignmentCenter;
-                l.textColor = UIColor.secondaryLabelColor;
-                self.tableView.backgroundView = l;
-            }
+            [self updateEmptyState];
         });
     }
 }
 
 - (void)reloadData {
     if (self.selectDragging) [self endSelectDrag];
+    if (self.dragGroup.count) [self endCustomDrag:NO];
     LNDCConfigModel *config = configForHost(self.host);
-    self.sections = [NSMutableArray array];
+    self.allSections = [NSMutableArray array];
     if (!config) {
+        [self rebuildVisibleSections];
         self.title = @"批量";
+        [self updateFilterItem];
+        [self updateEmptyState];
         [self.tableView reloadData];
         [self updateButtons];
         return;
     }
-    self.tableView.backgroundView = nil;
     if (self.mode == LNBLModePlugins) {
         NSArray *items = config.plugins ?: @[];
-        self.title = [NSString stringWithFormat:@"批量插件 (%lu)", (unsigned long)items.count];
-        [self.sections addObject:@{@"title": @"插件", @"items": items, @"kind": @"plugins"}];
+        if (items.count) [self.allSections addObject:@{@"title": @"插件", @"items": items, @"kind": @"plugins"}];
     } else if (self.mode == LNBLModeNodes) {
         reloadLocalNodeAliases(config);
         NSArray *local = config.proxys ?: @[];
         NSArray *remote = config.remoteProxys ?: @[];
-        self.title = [NSString stringWithFormat:@"批量节点 (%lu)", (unsigned long)(local.count + remote.count)];
-        if (local.count) [self.sections addObject:@{@"title": @"本地节点", @"items": local, @"kind": @"localNodes"}];
-        if (remote.count) [self.sections addObject:@{@"title": @"订阅", @"items": remote, @"kind": @"remoteProxies"}];
+        if (local.count) [self.allSections addObject:@{@"title": @"本地节点", @"items": local, @"kind": @"localNodes"}];
+        if (remote.count) [self.allSections addObject:@{@"title": @"订阅", @"items": remote, @"kind": @"remoteProxies"}];
     } else {
         NSArray *local = config.localRule ?: @[];
         NSArray *remote = config.remoteRules ?: @[];
-        self.title = [NSString stringWithFormat:@"批量规则 (%lu)", (unsigned long)(local.count + remote.count)];
-        if (local.count) [self.sections addObject:@{@"title": @"本地规则", @"items": local, @"kind": @"localRules"}];
-        if (remote.count) [self.sections addObject:@{@"title": @"远程规则", @"items": remote, @"kind": @"remoteRules"}];
+        if (local.count) [self.allSections addObject:@{@"title": @"本地规则", @"items": local, @"kind": @"localRules"}];
+        if (remote.count) [self.allSections addObject:@{@"title": @"远程规则", @"items": remote, @"kind": @"remoteRules"}];
     }
+
+    NSUInteger enabledCount = 0, disabledCount = 0;
+    NSUInteger totalCount = 0;
+    for (NSDictionary *sec in self.allSections) {
+        for (id item in sec[@"items"] ?: @[]) {
+            totalCount++;
+            if (![self batchItemCanToggle:item]) continue;
+            if (itemEnabled(item)) enabledCount++; else disabledCount++;
+        }
+    }
+    if (enabledCount + disabledCount == 0) self.filter = LNBLFilterAll;
+    [self rebuildVisibleSections];
+
     NSArray *oldSelected = [self.selected copy];
     NSMutableSet *selectedKeys = [NSMutableSet set];
     for (id x in oldSelected) {
@@ -1167,9 +1193,21 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
         if (ptrContains(oldSelected, x) || (k.length && [selectedKeys containsObject:k])) [still addObject:x];
     }
     self.selected = still;
-    NSUInteger total = [[self allItems] count];
-    LBL(@"批量页 mode=%ld config=%@ sections=%lu items=%lu", (long)self.mode,
-        NSStringFromClass([config class]), (unsigned long)self.sections.count, (unsigned long)total);
+
+    NSUInteger visibleCount = [[self allItems] count];
+    NSString *what = (self.mode == LNBLModePlugins) ? @"插件"
+                   : ((self.mode == LNBLModeNodes) ? @"节点" : @"规则");
+    if (self.filter != LNBLFilterAll && visibleCount != totalCount) {
+        self.title = [NSString stringWithFormat:@"批量%@ (%lu/%lu)", what,
+                      (unsigned long)visibleCount, (unsigned long)totalCount];
+    } else {
+        self.title = [NSString stringWithFormat:@"批量%@ (%lu)", what, (unsigned long)visibleCount];
+    }
+    [self updateFilterItem];
+    [self updateEmptyState];
+    LBL(@"批量页 mode=%ld filter=%ld config=%@ sections=%lu items=%lu/%lu",
+        (long)self.mode, (long)self.filter, NSStringFromClass([config class]),
+        (unsigned long)self.sections.count, (unsigned long)visibleCount, (unsigned long)totalCount);
     __block CGPoint offset = self.tableView.contentOffset;
     [UIView performWithoutAnimation:^{
         [self.tableView reloadData];
@@ -1181,6 +1219,98 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
         self.tableView.contentOffset = offset;
     }];
     [self updateButtons];
+}
+
+- (BOOL)itemMatchesCurrentFilter:(id)item {
+    if (self.filter == LNBLFilterAll) return YES;
+    if (![self batchItemCanToggle:item]) return NO;
+    BOOL enabled = itemEnabled(item);
+    return self.filter == LNBLFilterEnabled ? enabled : !enabled;
+}
+
+- (void)rebuildVisibleSections {
+    self.sections = [NSMutableArray array];
+    for (NSDictionary *sec in self.allSections) {
+        NSArray *items = sec[@"items"] ?: @[];
+        NSMutableArray *visible = [NSMutableArray array];
+        for (id item in items) {
+            if ([self itemMatchesCurrentFilter:item]) [visible addObject:item];
+        }
+        if (!visible.count) continue;
+        NSMutableDictionary *copy = [sec mutableCopy];
+        copy[@"items"] = visible;
+        [self.sections addObject:copy];
+    }
+}
+
+- (UIMenu *)buildFilterMenu {
+    NSUInteger enabledCount = 0, disabledCount = 0;
+    for (NSDictionary *sec in self.allSections) {
+        for (id item in sec[@"items"] ?: @[]) {
+            if (![self batchItemCanToggle:item]) continue;
+            if (itemEnabled(item)) enabledCount++; else disabledCount++;
+        }
+    }
+    __weak LNBatchVC *ws = self;
+    UIAction *all = [UIAction actionWithTitle:@"全部" image:[UIImage systemImageNamed:@"list.bullet"]
+                                   identifier:nil handler:^(UIAction *a) { [ws applyFilter:LNBLFilterAll]; }];
+    UIAction *enabled = [UIAction actionWithTitle:[NSString stringWithFormat:@"已启用 (%lu)", (unsigned long)enabledCount]
+                                            image:[UIImage systemImageNamed:@"checkmark.circle"]
+                                       identifier:nil handler:^(UIAction *a) { [ws applyFilter:LNBLFilterEnabled]; }];
+    UIAction *disabled = [UIAction actionWithTitle:[NSString stringWithFormat:@"已禁用 (%lu)", (unsigned long)disabledCount]
+                                             image:[UIImage systemImageNamed:@"xmark.circle"]
+                                        identifier:nil handler:^(UIAction *a) { [ws applyFilter:LNBLFilterDisabled]; }];
+    all.state = (self.filter == LNBLFilterAll) ? UIMenuElementStateOn : UIMenuElementStateOff;
+    enabled.state = (self.filter == LNBLFilterEnabled) ? UIMenuElementStateOn : UIMenuElementStateOff;
+    disabled.state = (self.filter == LNBLFilterDisabled) ? UIMenuElementStateOn : UIMenuElementStateOff;
+    return [UIMenu menuWithTitle:@"" children:@[all, enabled, disabled]];
+}
+
+- (void)updateFilterItem {
+    NSUInteger toggleCount = 0;
+    for (NSDictionary *sec in self.allSections) {
+        for (id item in sec[@"items"] ?: @[]) {
+            if ([self batchItemCanToggle:item]) toggleCount++;
+        }
+    }
+    if (!toggleCount) {
+        self.navigationItem.rightBarButtonItem = nil;
+        return;
+    }
+    NSString *title = @"筛选";
+    if (self.filter == LNBLFilterEnabled) title = @"已启用";
+    else if (self.filter == LNBLFilterDisabled) title = @"已禁用";
+    self.filterItem.title = title;
+    self.filterItem.accessibilityLabel = (self.filter == LNBLFilterAll) ? @"筛选" : [@"筛选：" stringByAppendingString:title];
+    self.filterItem.accessibilityHint = @"选择全部、已启用或已禁用";
+    self.filterItem.menu = [self buildFilterMenu];
+    self.navigationItem.rightBarButtonItem = self.filterItem;
+}
+
+- (void)applyFilter:(LNBLFilter)filter {
+    if (self.filter == filter) return;
+    self.filter = filter;
+    [self reloadData];
+    [UIView performWithoutAnimation:^{
+        self.tableView.contentOffset = CGPointMake(0, -self.tableView.adjustedContentInset.top);
+    }];
+}
+
+- (void)updateEmptyState {
+    if (self.sections.count > 0) {
+        self.tableView.backgroundView = nil;
+        return;
+    }
+    UILabel *label = [[UILabel alloc] initWithFrame:self.tableView.bounds];
+    label.numberOfLines = 2;
+    label.textAlignment = NSTextAlignmentCenter;
+    label.textColor = UIColor.secondaryLabelColor;
+    if (self.allSections.count > 0 && self.filter != LNBLFilterAll) {
+        label.text = @"没有符合条件的项目";
+    } else {
+        label.text = @"没有可管理的项目\n或配置尚未就绪，请返回列表后重试";
+    }
+    self.tableView.backgroundView = label;
 }
 
 - (NSArray *)allItems {
@@ -1411,10 +1541,7 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
 }
 
 - (UIView *)statusAccessoryForItem:(id)item selected:(BOOL)selected {
-    id t = pluginObject(item);
-    BOOL hasStatus = itemCanToggle(item)
-        || [t respondsToSelector:NSSelectorFromString(@"enable")]
-        || [t respondsToSelector:NSSelectorFromString(@"enabled")];
+    BOOL hasStatus = [self batchItemCanToggle:item];
     BOOL enabled = hasStatus ? itemEnabled(item) : NO;
     CGFloat w = hasStatus ? 98 : 26;
     UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, w, 30)];
@@ -1792,24 +1919,41 @@ typedef NS_ENUM(NSInteger, LNBLMode) {
     if (!config) return;
     NSString *kind = (section >= 0 && section < (NSInteger)self.sections.count)
         ? self.sections[(NSUInteger)section][@"kind"] : nil;
-    if ([kind isEqualToString:@"plugins"]) {
-        config.plugins = items;
-    } else if ([kind isEqualToString:@"localRules"]) {
-        config.localRule = items;
-    } else if ([kind isEqualToString:@"remoteRules"]) {
-        config.remoteRules = items;
-    } else if ([kind isEqualToString:@"localNodes"]) {
-        config.proxys = items;
-    } else if ([kind isEqualToString:@"remoteProxies"]) {
-        config.remoteProxys = items;
+    if (!kind.length) return;
+    NSArray *full = [self itemsForKind:kind config:config];
+    NSArray *target = items;
+    if (self.filter != LNBLFilterAll && full.count != items.count) {
+        // 筛选只改可见顺序时，把新顺序填回原数组中对应的可见位置，
+        // 隐藏项仍留在原位，不能被这次排序顺手删掉或挤乱。
+        NSMutableArray *merged = [full mutableCopy];
+        NSUInteger next = 0;
+        for (NSUInteger i = 0; i < full.count; i++) {
+            if (![self itemMatchesCurrentFilter:full[i]]) continue;
+            if (next >= items.count) return;
+            merged[i] = items[next++];
+        }
+        if (next != items.count) return;
+        target = merged;
     }
-    [self commitLightForKinds:kind.length ? @[kind] : nil];
+    if ([kind isEqualToString:@"plugins"]) {
+        config.plugins = target;
+    } else if ([kind isEqualToString:@"localRules"]) {
+        config.localRule = target;
+    } else if ([kind isEqualToString:@"remoteRules"]) {
+        config.remoteRules = target;
+    } else if ([kind isEqualToString:@"localNodes"]) {
+        config.proxys = target;
+    } else if ([kind isEqualToString:@"remoteProxies"]) {
+        config.remoteProxys = target;
+    }
+    [self commitLightForKinds:@[kind]];
 }
 
 #pragma mark 操作菜单
 
 - (NSString *)kindForItem:(id)item {
-    for (NSDictionary *sec in self.sections)
+    NSArray *sections = self.allSections.count ? self.allSections : self.sections;
+    for (NSDictionary *sec in sections)
         for (id x in sec[@"items"]) if (x == item) return sec[@"kind"];
     return nil;
 }
