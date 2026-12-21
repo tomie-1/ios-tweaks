@@ -1,6 +1,6 @@
 Package: com.tomie.loonbatch
 Name: LoonBatch
-Version: 1.0.8
+Version: 1.0.9
 Architecture: iphoneos-arm
 Description: Loon 插件/规则/节点批量管理
 Maintainer: tomie
@@ -8,11 +8,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm/com.tomie.loonbatch_iphoneos-arm.deb
-Size: 44084
-MD5sum: a7ef176fb6c2faa7338a1e85b553ff34
-SHA1: 10da1e235891c903fc88c50de388deb656a1bb28
-SHA256: d80ddc76f958d06f0af5a51a8a8aaede73318e979afb4a625515282b2d7473df
-SHA512: 6a19a5ccde22c5f9e43463fa38884a591064f4ff51ddaa257d04960244dbece20a3cf7d293e08c8b10a8de3259190772360446adba20ecf7ac67ce57f8776c20
+Size: 46320
+MD5sum: cda0554e7a39748b82d8fd9ed7912214
+SHA1: d6bcc89191cf83418153801e3e2ef0a717be755a
+SHA256: 54539de5c35d596269b20ddbe7819520d399d31f43b4525c8ddfbec597ace5fc
+SHA512: e47dddf51a505d08f5b817dcbf005e4f6a9d48f571a8d5f08d6d89777f56c4f294d6e60e8a68c525766c4924fd880884db120ea8b4224f65bfcad7e01082cb94
 
 Package: com.tomie.soultweak
 Name: SoulTweak
@@ -82,7 +82,7 @@ SHA512: 07d18422064a895e9df84332f604e02967c4ec28c5ec09501be7948b45448f0b7b7e0ffb
 
 Package: com.tomie.loonbatch
 Name: LoonBatch
-Version: 1.0.8
+Version: 1.0.9
 Architecture: iphoneos-arm64
 Description: Loon 插件/规则/节点批量管理
 Maintainer: tomie
@@ -90,11 +90,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64/com.tomie.loonbatch_iphoneos-arm64.deb
-Size: 44108
-MD5sum: e026c46244fea17cd7dd413a26bc76bb
-SHA1: d2e62f2743070fc1fd15c8f6a0f9ef27457521e8
-SHA256: 6249f0a47b71eb4bfcc0fbbefc4b33014cec05d15871d17582c8b135cd247c75
-SHA512: b4d3c184eeb7697f4aa9b1f8000cb907c4164b9ccb3ec30631567c6a5085058059da56ad58c8433eebb89a6d809c32da6ec37522628aff65708f927409debd9e
+Size: 46380
+MD5sum: 013a5722f442d90a5c91cba983f01e70
+SHA1: d3a6c2a46b89ebad899237190e094b48c077d4fc
+SHA256: 598b4a574c6574bb1fd0d9922ed931271dfe2caafaddba51e55cfb37aed1ec94
+SHA512: 966f41b25dbbddd86967b61b9f68ac2a21cd1e31a00f6dfd78e57c9526d9dca691788f8a72e14d46bc5d9947509172b56644bdca3c5f0b7737c9bbc203d5ca40
 
 Package: com.tomie.soultweak
 Name: SoulTweak
@@ -164,7 +164,7 @@ SHA512: ba617be3fcbcc6ae177fb36a31c7a6e46eff7ef8021c121c19cd65be35c903e07a4f0135
 
 Package: com.tomie.loonbatch
 Name: LoonBatch
-Version: 1.0.8
+Version: 1.0.9
 Architecture: iphoneos-arm64e
 Description: Loon 插件/规则/节点批量管理
 Maintainer: tomie
@@ -172,11 +172,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64e/com.tomie.loonbatch_iphoneos-arm64e.deb
-Size: 44088
-MD5sum: a2b2a95970e5531123ea8d00ec817235
-SHA1: b09f2bf6aa9f4ee94c9b4cf20c580ab6958f26c9
-SHA256: 3e5900c4bbd14fad025a19af6c698d1d4a938e83e5ded958ee86bdd56035cd2b
-SHA512: 8913708247efcbafe7710cab6c3358fb373d41900c01e09cb651293b6ccff779ae973e43c17351c4ed174ff97e050e5981798f53f5f69ef5ebdd9cd1b7906711
+Size: 46324
+MD5sum: b88d4c58708a5477b6ff23b37dab90cf
+SHA1: 07dab52ecea572ccc0369003f7c87fa799dfb5c4
+SHA256: 80d9a7b71d9d9c7e326fc6e5898bbe4057a0a58dd519212d67cc04845389b71d
+SHA512: df73fc7e14bec6584af9b60fe4868626611bd412505bbc839cb9643542aeeb1d3a93c40b2cc6513515886a7d14dfd3d9e6703c8269d98e40937d7f98c7712634
 
 Package: com.tomie.soultweak
 Name: SoulTweak
