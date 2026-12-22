@@ -1,7 +1,7 @@
 //
-//  TermKeysTweak.m — 给终端类 App 增补 Shift、NL 和 F1–F12。
+//  TermKeysTweak.m — 给终端类 App 增补 Shift、Ctrl、NL 和 F1–F12。
 //
-//  系统键盘没有 Shift 和 F 键，键盘扩展也无法向宿主传递硬件修饰键状态。
+//  系统键盘没有 Shift/Ctrl 和 F 键，键盘扩展也无法向宿主传递硬件修饰键状态。
 //  所以插件自己画一条键栏，按键不走文本插入，而是调用终端自己的按键入口
 //  （取不到入口时退回 xterm 序列）。插件由 TrollFools 或 MobileSubstrate
 //  注入宿主进程。
@@ -12,8 +12,8 @@
 //  根视图的 additionalSafeAreaInsets 声明，只在键盘事件里设一次，不在任何
 //  布局回调里改 frame。
 //
-//  宿主自带的附件栏保持原样，只在其上挂一个手势，让 Shift 也能修饰它自己的
-//  按键（见「让 Shift 也能修饰 App 自带栏的按键」）。
+//  宿主自带的附件栏保持原样，只在其上挂一个手势，让 Shift/Ctrl 也能修饰它
+//  自己的按键（见「让修饰键也能修饰 App 自带栏的按键」）。
 //
 //  运行时开关（`defaults write <bundle-id> <key> ...`）：
 //    TermKeys.diag -bool NO   关掉 Documents/termkeys-diag.log 诊断日志
@@ -34,10 +34,12 @@
 static const CGFloat TKRowHeight = 40.0;
 static const CGFloat TKRowGap = 4.0;
 static const CGFloat TKBarPadding = 4.0;
-// 两行固定：上面 F1–F12，下面 Shift/NL/方向键。高度不随状态变化。
+// 两行固定：上面 F1–F12，下面 Shift/Ctrl/NL/方向键。高度不随状态变化。
 static const CGFloat TKBarHeight = TKRowHeight * 2 + TKRowGap + TKBarPadding * 2;
 static const CGFloat TKButtonSize = 34.0;
-static const CGFloat TKButtonSpacing = 7.0;
+// 间距取 5：下排同时放了两个 56pt 修饰键（Shift、Ctrl），在 375pt 宽的
+// 屏幕上 7pt 间距会排不下，5pt 刚好留出余量。
+static const CGFloat TKButtonSpacing = 5.0;
 
 #pragma mark - 诊断日志
 
@@ -169,6 +171,8 @@ enum {
     TKKeyEscape = 119,
     TKKeyF1 = 120, // F 键连续排列，F12 = 131
 };
+// 原生 sendKey 的修饰键位。xterm 序列的修饰参数编码不同（见
+// TKXtermModifierParameter），两套值不要混用。
 
 enum {
     TKModifierShift = 1u << 0,
@@ -248,72 +252,89 @@ static void TKInsertText(NSString *text) {
     }
 }
 
-static NSString *TKFunctionKey(NSInteger number, BOOL shift) {
+// 定义在「修饰键粘滞状态」一节，这里先用前置声明。
+static unsigned TKXtermModifierParameter(uint32_t modifiers);
+
+static NSString *TKFunctionKey(NSInteger number, uint32_t modifiers) {
     static NSString *const fkeys[] = {
         @"", @"\x1bOP", @"\x1bOQ", @"\x1bOR", @"\x1bOS",
         @"\x1b[15~", @"\x1b[17~", @"\x1b[18~", @"\x1b[19~",
         @"\x1b[20~", @"\x1b[21~", @"\x1b[23~", @"\x1b[24~",
     };
-    static NSString *const shiftedF5to12[] = {
-        @"", @"\x1b[15;2~", @"\x1b[17;2~", @"\x1b[18;2~", @"\x1b[19;2~",
-        @"\x1b[20;2~", @"\x1b[21;2~", @"\x1b[23;2~", @"\x1b[24;2~",
+    // F5–F12 的 CSI 终止数字，按下标对应 F 键序号。
+    static const unsigned fkeyCodes[] = {
+        0, 0, 0, 0, 0, 15, 17, 18, 19, 20, 21, 23, 24,
     };
 
     if (number < 1 || number > 12) {
         return @"";
     }
-    if (!shift) {
+    unsigned parameter = TKXtermModifierParameter(modifiers);
+    if (number <= 4) {
+        if (parameter == 1) {
+            return fkeys[number];
+        }
+        unichar final = (unichar)('P' + number - 1);
+        return [NSString stringWithFormat:@"\x1b[1;%u%C", parameter, final];
+    }
+    if (parameter == 1) {
         return fkeys[number];
     }
-    if (number <= 4) {
-        unichar final = (unichar)('P' + number - 1);
-        return [NSString stringWithFormat:@"\x1b[1;2%C", final];
-    }
-    return shiftedF5to12[number - 4];
+    return [NSString stringWithFormat:@"\x1b[%u;%u~", fkeyCodes[number], parameter];
 }
 
-#pragma mark - Shift 粘滞状态
+#pragma mark - 修饰键粘滞状态
 //
-// 单击一次生效，0.3 秒内再点一次锁定，再点解除（与自带栏的 Ctrl/Alt/Cmd
-// 同一节奏）。
+// Shift 和 Ctrl 共用同一套状态机：单击一次生效，0.3 秒内再点一次锁定，
+// 再点解除（与自带栏的 Ctrl/Alt/Cmd 同一节奏）。两个修饰键各自独立，
+// 可以同时生效，按键发送时按位叠加。
 
-typedef NS_ENUM(NSInteger, TKShiftState) {
-    TKShiftStateInactive,
-    TKShiftStateArmed,
-    TKShiftStateLocked,
+typedef NS_ENUM(NSInteger, TKModifierKind) {
+    TKModifierKindShift,
+    TKModifierKindCtrl,
 };
 
-@interface TKShiftController : NSObject
-@property(nonatomic, assign) TKShiftState state;
+typedef NS_ENUM(NSInteger, TKModifierState) {
+    TKModifierStateInactive,
+    TKModifierStateArmed,
+    TKModifierStateLocked,
+};
+
+@interface TKModifierController : NSObject
+@property(nonatomic, assign) TKModifierKind kind;
+@property(nonatomic, assign) TKModifierState state;
 @property(nonatomic, strong) NSDate *lastTapDate;
 @property(nonatomic, copy) void (^onChange)(void);
-+ (instancetype)shared;
++ (instancetype)sharedForKind:(TKModifierKind)kind;
 - (void)toggle;
 - (BOOL)consume;
 - (BOOL)isActive;
 - (BOOL)isLocked;
 @end
 
-@implementation TKShiftController
+@implementation TKModifierController
 
-+ (instancetype)shared {
-    static TKShiftController *controller;
++ (instancetype)sharedForKind:(TKModifierKind)kind {
+    static TKModifierController *controllers[TKModifierKindCtrl + 1];
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        controller = [[TKShiftController alloc] init];
+        controllers[TKModifierKindShift] = [[TKModifierController alloc] init];
+        controllers[TKModifierKindShift].kind = TKModifierKindShift;
+        controllers[TKModifierKindCtrl] = [[TKModifierController alloc] init];
+        controllers[TKModifierKindCtrl].kind = TKModifierKindCtrl;
     });
-    return controller;
+    return controllers[kind];
 }
 
 - (void)toggle {
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
-    if (self.state == TKShiftStateInactive) {
-        self.state = TKShiftStateArmed;
-    } else if (self.state == TKShiftStateArmed &&
+    if (self.state == TKModifierStateInactive) {
+        self.state = TKModifierStateArmed;
+    } else if (self.state == TKModifierStateArmed &&
                now - self.lastTapDate.timeIntervalSince1970 < 0.3) {
-        self.state = TKShiftStateLocked;
+        self.state = TKModifierStateLocked;
     } else {
-        self.state = TKShiftStateInactive;
+        self.state = TKModifierStateInactive;
     }
     self.lastTapDate = [NSDate date];
     if (self.onChange) {
@@ -322,11 +343,11 @@ typedef NS_ENUM(NSInteger, TKShiftState) {
 }
 
 - (BOOL)consume {
-    if (self.state == TKShiftStateLocked) {
+    if (self.state == TKModifierStateLocked) {
         return YES;
     }
-    if (self.state == TKShiftStateArmed) {
-        self.state = TKShiftStateInactive;
+    if (self.state == TKModifierStateArmed) {
+        self.state = TKModifierStateInactive;
         if (self.onChange) {
             self.onChange();
         }
@@ -336,19 +357,48 @@ typedef NS_ENUM(NSInteger, TKShiftState) {
 }
 
 - (BOOL)isActive {
-    return self.state != TKShiftStateInactive;
+    return self.state != TKModifierStateInactive;
 }
 
 - (BOOL)isLocked {
-    return self.state == TKShiftStateLocked;
+    return self.state == TKModifierStateLocked;
 }
 
 @end
 
+// 取出当前生效的修饰键并消费。锁定状态不清除，单次生效的清除并刷新键面。
+static uint32_t TKConsumeModifiers(void) {
+    uint32_t modifiers = 0;
+    if ([[TKModifierController sharedForKind:TKModifierKindShift] consume]) {
+        modifiers |= TKModifierShift;
+    }
+    if ([[TKModifierController sharedForKind:TKModifierKindCtrl] consume]) {
+        modifiers |= TKModifierCtrl;
+    }
+    return modifiers;
+}
+
+static BOOL TKAnyModifierActive(void) {
+    return [[TKModifierController sharedForKind:TKModifierKindShift] isActive] ||
+           [[TKModifierController sharedForKind:TKModifierKindCtrl] isActive];
+}
+
+// xterm 修饰参数：1 + Shift×1 + Alt×2 + Ctrl×4。这里只用到 Shift 和 Ctrl。
+static unsigned TKXtermModifierParameter(uint32_t modifiers) {
+    unsigned parameter = 1;
+    if (modifiers & TKModifierShift) {
+        parameter += 1;
+    }
+    if (modifiers & TKModifierCtrl) {
+        parameter += 4;
+    }
+    return parameter;
+}
+
 #pragma mark - 按键发送
 
 static void TKSendArrow(unichar final) {
-    BOOL shift = [TKShiftController.shared consume];
+    uint32_t modifiers = TKConsumeModifiers();
     uint8_t nativeKey = 0;
     switch (final) {
         case 'A': nativeKey = TKKeyUp; break;
@@ -357,20 +407,24 @@ static void TKSendArrow(unichar final) {
         case 'D': nativeKey = TKKeyLeft; break;
         default: break;
     }
-    if (nativeKey && TKTryNativeKey(nativeKey, shift ? TKModifierShift : 0u)) {
+    if (nativeKey && TKTryNativeKey(nativeKey, modifiers)) {
         return;
     }
-    TKInsertText(shift ? [NSString stringWithFormat:@"\x1b[1;2%C", final]
-                       : [NSString stringWithFormat:@"\x1b[%C", final]);
+    unsigned parameter = TKXtermModifierParameter(modifiers);
+    if (parameter > 1) {
+        TKInsertText([NSString stringWithFormat:@"\x1b[1;%u%C", parameter, final]);
+    } else {
+        TKInsertText([NSString stringWithFormat:@"\x1b[%C", final]);
+    }
 }
 
 static void TKSendFunctionKey(NSInteger number) {
-    BOOL shift = [TKShiftController.shared consume];
+    uint32_t modifiers = TKConsumeModifiers();
     uint8_t nativeKey = (uint8_t)(TKKeyF1 + number - 1);
-    if (TKTryNativeKey(nativeKey, shift ? TKModifierShift : 0u)) {
+    if (TKTryNativeKey(nativeKey, modifiers)) {
         return;
     }
-    TKInsertText(TKFunctionKey(number, shift));
+    TKInsertText(TKFunctionKey(number, modifiers));
 }
 
 // NL：终端层的换行。裸 LF 会被软件键盘路由成回车直接提交，所以走 Ctrl+J；
@@ -397,9 +451,8 @@ static void TKSendNewline(void) {
 static const CGFloat TKKeyWidth = 40.0;
 static const CGFloat TKGlyphSize = 15.0;
 
-// Shift 用文字键面，五个字符在 TKKeyWidth 里排不下，单独放宽。整个键栏只有
-// 这一个例外，其余按键仍按 TKKeyWidth 对齐。
-static const CGFloat TKShiftKeyWidth = 56.0;
+// Shift、Ctrl 用文字键面，五个字符在 TKKeyWidth 里排不下，单独放宽。
+static const CGFloat TKModifierKeyWidth = 56.0;
 
 // SF Symbol 各自带有不同的边界框：`arrow.up` 窄而高，`arrow.left` 宽而扁。
 // 按同一字号渲染出来墨迹差别明显，所以这里先取图、再按长边
@@ -437,8 +490,8 @@ static UIFont *TKArrowFont(void) {
     return [UIFont monospacedSystemFontOfSize:15.0 weight:UIFontWeightSemibold];
 }
 
-// Shift 键面比别的键多几个字符，靠加宽键位容纳，字号与其它文字键保持一致。
-static UIFont *TKShiftFont(void) {
+// 修饰键键面比别的键多几个字符，靠加宽键位容纳，字号与其它文字键保持一致。
+static UIFont *TKModifierFont(void) {
     return [UIFont monospacedSystemFontOfSize:12.0 weight:UIFontWeightSemibold];
 }
 
@@ -516,16 +569,18 @@ static TKKeyButton *TKMakeButton(NSString *title, CGFloat width, UIFont *font) {
     return [[TKKeyButton alloc] initWithTitle:title width:width font:font];
 }
 
-// 键面用文字而不是 ⇧ 图标：iOS 的 shift 符号和 Caps Lock 几乎一样，键栏上
-// 又没有大写键可对照，很容易被读成「大写锁定」。直接写 Shift 没有歧义。
+// 键面用文字而不是 ⇧/^ 图标：iOS 的 shift 符号和 Caps Lock 几乎一样，
+// 键栏上又没有大写键可对照，很容易被读成「大写锁定」。直接写 Shift、Ctrl 没有歧义。
 //
-// "Shift" 五个字符在 40pt 圆钮里排不下（等宽 12pt 时约需 36pt 文本宽，
+// "Shift"/"Ctrl" 在 40pt 圆钮里排不下（等宽 12pt 时约需 36pt 文本宽，
 // 圆钮内可用不到 30pt），所以这个键比别的宽一档，而不是缩字号——缩到
 // 放得下会比相邻按键明显小一圈。
-static TKKeyButton *TKMakeShiftButton(CGFloat width) {
-    TKKeyButton *shift = TKMakeButton(@"Shift", MAX(width, TKShiftKeyWidth), TKShiftFont());
-    shift.accessibilityLabel = @"Shift";
-    shift.accessibilityHint = @"单击一次生效，双击锁定";
+static TKKeyButton *TKMakeModifierButton(TKModifierKind kind,
+                                         NSString *title,
+                                         CGFloat width) {
+    TKKeyButton *button = TKMakeButton(title, MAX(width, TKModifierKeyWidth), TKModifierFont());
+    button.accessibilityLabel = title;
+    button.accessibilityHint = @"单击一次生效，双击锁定";
 
     // 锁定徽标：锁定时出现在右上角的小白点。尺寸随图标走——图标只有
     // 15pt 时，过大的点会盖住键面。
@@ -535,41 +590,49 @@ static TKKeyButton *TKMakeShiftButton(CGFloat width) {
     dot.backgroundColor = UIColor.whiteColor;
     dot.layer.cornerRadius = 2.0;
     dot.hidden = YES;
-    [shift addSubview:dot];
+    [button addSubview:dot];
     [NSLayoutConstraint activateConstraints:@[
         [dot.widthAnchor constraintEqualToConstant:4.0],
         [dot.heightAnchor constraintEqualToConstant:4.0],
-        [dot.trailingAnchor constraintEqualToAnchor:shift.trailingAnchor constant:-7.0],
-        [dot.topAnchor constraintEqualToAnchor:shift.topAnchor constant:7.0],
+        [dot.trailingAnchor constraintEqualToAnchor:button.trailingAnchor constant:-7.0],
+        [dot.topAnchor constraintEqualToAnchor:button.topAnchor constant:7.0],
     ]];
 
-    TKShiftController *controller = TKShiftController.shared;
-    shift.onTap = ^{
+    TKModifierController *controller = [TKModifierController sharedForKind:kind];
+    button.onTap = ^{
         [controller toggle];
     };
-    __weak TKKeyButton *weakShift = shift;
+    __weak TKKeyButton *weakButton = button;
     __weak UIView *weakDot = dot;
     void (^refresh)(void) = ^{
-        TKKeyButton *button = weakShift;
+        TKKeyButton *target = weakButton;
         UIView *badge = weakDot;
         // 三态要一眼分得开：灰底深字 → 浅蓝底蓝字 → 实心蓝底白字 + 白点。
         // tintColor 只对图片生效，文字键面必须改标题色。
-        TKShiftState state = controller.state;
-        BOOL active = state != TKShiftStateInactive;
-        BOOL locked = state == TKShiftStateLocked;
-        button.backgroundColor =
+        TKModifierState state = controller.state;
+        BOOL active = state != TKModifierStateInactive;
+        BOOL locked = state == TKModifierStateLocked;
+        target.backgroundColor =
             locked ? UIColor.systemBlueColor
                    : (active ? [UIColor.systemBlueColor colorWithAlphaComponent:0.18]
                              : UIColor.tertiarySystemFillColor);
-        [button setTitleColor:(locked ? UIColor.whiteColor
-                             : (active ? UIColor.systemBlueColor : UIColor.labelColor))
+        [target setTitleColor:(locked ? UIColor.whiteColor
+                              : (active ? UIColor.systemBlueColor : UIColor.labelColor))
                      forState:UIControlStateNormal];
         badge.hidden = !locked;
     };
     refresh();
     // 单例持有回调；用弱引用让它随按键一起释放。
     controller.onChange = refresh;
-    return shift;
+    return button;
+}
+
+static TKKeyButton *TKMakeShiftButton(CGFloat width) {
+    return TKMakeModifierButton(TKModifierKindShift, @"Shift", width);
+}
+
+static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
+    return TKMakeModifierButton(TKModifierKindCtrl, @"Ctrl", width);
 }
 
 #pragma mark - 键栏
@@ -601,7 +664,7 @@ static TKKeyButton *TKMakeShiftButton(CGFloat width) {
     backdrop.clipsToBounds = YES;
     [self addSubview:backdrop];
 
-    // 下面这行：Shift、NL 靠左，方向键靠右。布局固定，但照样允许横向拖动
+    // 下面这行：Shift、Ctrl、NL 靠左，方向键靠右。布局固定，但照样允许横向拖动
     // ——内容宽度等于可视宽度，所以拖到头会回弹，不会有内容滚出屏幕。这是
     // 手感，不是滚动。
     UIScrollView *topScroll = [[UIScrollView alloc] initWithFrame:CGRectZero];
@@ -684,6 +747,7 @@ static TKKeyButton *TKMakeShiftButton(CGFloat width) {
     ]];
 
     [topStack addArrangedSubview:TKMakeShiftButton(TKKeyWidth)];
+    [topStack addArrangedSubview:TKMakeCtrlButton(TKKeyWidth)];
 
     TKKeyButton *newline = TKMakeButton(@"NL", TKKeyWidth, TKKeyFont());
     newline.accessibilityLabel = @"NL";
@@ -741,15 +805,15 @@ static TKKeyButton *TKMakeShiftButton(CGFloat width) {
 
 @end
 
-#pragma mark - 让 Shift 也能修饰 App 自带栏的按键
+#pragma mark - 让修饰键也能修饰 App 自带栏的按键
 //
 // 宿主自带的附件栏有自己的粘滞修饰键，但只支持 Ctrl/Alt/Cmd——libghostty
 // 的 `Modifier` 枚举里没有 Shift。栏上的 Tab/Esc/方向键读的是那套状态机，
-// 与插件的 Shift 互不相干，所以 Shift 亮着时按 Tab 只会发出普通 Tab，Shift
-// 也不会熄灭。
+// 与插件的 Shift/Ctrl 互不相干，所以 Shift 亮着时按 Tab 只会发出普通 Tab，
+// 插件的 Ctrl 也不会被带上。
 //
-// 唯一能介入的位置是触摸：Shift 亮着、落点又正好是这几个键时，由插件改发
-// 带 Shift 的原生按键，并让原生按钮收不到这次点按。
+// 唯一能介入的位置是触摸：Shift 或 Ctrl 亮着、落点又正好是这几个键时，由
+// 插件改发带修饰键的原生按键，并让原生按钮收不到这次点按。
 //
 // 三个约束决定了实现方式：
 //   · 不能一按下就认领触摸，否则横向滑动也被吞掉——要等手抬起、确认是
@@ -759,78 +823,78 @@ static TKKeyButton *TKMakeShiftButton(CGFloat width) {
 //     delaysTouchesEnded，让按钮的动作晚一步，才有机会被 cancelsTouchesInView
 //     取消。
 
-static char TKShiftTapKey;
+static char TKModifierTapKey;
 
-typedef NS_ENUM(NSUInteger, TKShiftTarget) {
-    TKShiftTargetNone,
-    TKShiftTargetTab,
-    TKShiftTargetEscape,
-    TKShiftTargetLeft,
-    TKShiftTargetRight,
-    TKShiftTargetUp,
-    TKShiftTargetDown,
+typedef NS_ENUM(NSUInteger, TKBarTarget) {
+    TKBarTargetNone,
+    TKBarTargetTab,
+    TKBarTargetEscape,
+    TKBarTargetLeft,
+    TKBarTargetRight,
+    TKBarTargetUp,
+    TKBarTargetDown,
 };
 
 // 自带栏的标签来自 TerminalInputAccessoryItem.title。
-static TKShiftTarget TKShiftTargetForLabel(NSString *label) {
+static TKBarTarget TKBarTargetForLabel(NSString *label) {
     static NSDictionary<NSString *, NSNumber *> *table;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         table = @{
-            @"Tab": @(TKShiftTargetTab),
-            @"Escape": @(TKShiftTargetEscape),
-            @"Left Arrow": @(TKShiftTargetLeft),
-            @"Right Arrow": @(TKShiftTargetRight),
-            @"Up Arrow": @(TKShiftTargetUp),
-            @"Down Arrow": @(TKShiftTargetDown),
+            @"Tab": @(TKBarTargetTab),
+            @"Escape": @(TKBarTargetEscape),
+            @"Left Arrow": @(TKBarTargetLeft),
+            @"Right Arrow": @(TKBarTargetRight),
+            @"Up Arrow": @(TKBarTargetUp),
+            @"Down Arrow": @(TKBarTargetDown),
         };
     });
     NSNumber *value = label ? table[label] : nil;
-    return value ? (TKShiftTarget)value.unsignedIntegerValue : TKShiftTargetNone;
+    return value ? (TKBarTarget)value.unsignedIntegerValue : TKBarTargetNone;
 }
 
-static BOOL TKSendShiftedTarget(TKShiftTarget target) {
+static BOOL TKSendTargetWithModifiers(TKBarTarget target, uint32_t modifiers) {
     uint8_t key = 0;
     switch (target) {
-        case TKShiftTargetTab: key = TKKeyTab; break;
-        case TKShiftTargetEscape: key = TKKeyEscape; break;
-        case TKShiftTargetLeft: key = TKKeyLeft; break;
-        case TKShiftTargetRight: key = TKKeyRight; break;
-        case TKShiftTargetUp: key = TKKeyUp; break;
-        case TKShiftTargetDown: key = TKKeyDown; break;
-        case TKShiftTargetNone: return NO;
+        case TKBarTargetTab: key = TKKeyTab; break;
+        case TKBarTargetEscape: key = TKKeyEscape; break;
+        case TKBarTargetLeft: key = TKKeyLeft; break;
+        case TKBarTargetRight: key = TKKeyRight; break;
+        case TKBarTargetUp: key = TKKeyUp; break;
+        case TKBarTargetDown: key = TKKeyDown; break;
+        case TKBarTargetNone: return NO;
     }
-    return TKTryNativeKey(key, TKModifierShift);
+    return TKTryNativeKey(key, modifiers);
 }
 
-@interface TKShiftTapRecognizer : UIGestureRecognizer
-@property(nonatomic, assign) TKShiftTarget target;
+@interface TKBarTapRecognizer : UIGestureRecognizer
+@property(nonatomic, assign) TKBarTarget target;
 @property(nonatomic, assign) CGPoint startPoint;
 @property(nonatomic, assign) BOOL tracking;
 @end
 
-@implementation TKShiftTapRecognizer
+@implementation TKBarTapRecognizer
 
-- (TKShiftTarget)targetAt:(UITouch *)touch event:(UIEvent *)event {
+- (TKBarTarget)targetAt:(UITouch *)touch event:(UIEvent *)event {
     UIView *hit = [self.view hitTest:[touch locationInView:self.view] withEvent:event];
     while (hit && hit != self.view) {
         if ([hit isKindOfClass:UIControl.class]) {
-            return TKShiftTargetForLabel(hit.accessibilityLabel);
+            return TKBarTargetForLabel(hit.accessibilityLabel);
         }
         hit = hit.superview;
     }
-    return TKShiftTargetNone;
+    return TKBarTargetNone;
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    // 只在 Shift 亮着、且落点是可修饰的键时才开始跟踪；其余一律放手，
+    // 只在 Shift/Ctrl 亮着、且落点是可修饰的键时才开始跟踪；其余一律放手，
     // 滚动和别的按键都不受影响。
     UITouch *touch = touches.anyObject;
-    TKShiftTarget target = TKShiftTargetNone;
-    if (touch && TKShiftController.shared.isActive) {
+    TKBarTarget target = TKBarTargetNone;
+    if (touch && TKAnyModifierActive()) {
         target = [self targetAt:touch event:event];
     }
-    if (target == TKShiftTargetNone) {
+    if (target == TKBarTargetNone) {
         self.tracking = NO;
         self.state = UIGestureRecognizerStateFailed;
         return;
@@ -850,45 +914,45 @@ static BOOL TKSendShiftedTarget(TKShiftTarget target) {
     // 移动了就当成滑动，把这串触摸还给 UIScrollView。
     if (hypot(point.x - self.startPoint.x, point.y - self.startPoint.y) > 10.0) {
         self.tracking = NO;
-        self.target = TKShiftTargetNone;
+        self.target = TKBarTargetNone;
         self.state = UIGestureRecognizerStateFailed;
     }
 }
 
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    TKShiftTarget target = self.target;
-    BOOL armed = self.tracking && TKShiftController.shared.isActive;
+    TKBarTarget target = self.target;
+    BOOL armed = self.tracking && TKAnyModifierActive();
     self.tracking = NO;
-    self.target = TKShiftTargetNone;
-    if (!armed || target == TKShiftTargetNone) {
+    self.target = TKBarTargetNone;
+    if (!armed || target == TKBarTargetNone) {
         self.state = UIGestureRecognizerStateFailed;
         return;
     }
     // 认下这一下点按：cancelsTouchesInView 会把按钮的 touchUpInside 撤掉。
     self.state = UIGestureRecognizerStateEnded;
-    [TKShiftController.shared consume];
-    BOOL sent = TKSendShiftedTarget(target);
-    TKDiag(@"shift+bar target=%lu sent=%d", (unsigned long)target, sent);
+    uint32_t modifiers = TKConsumeModifiers();
+    BOOL sent = TKSendTargetWithModifiers(target, modifiers);
+    TKDiag(@"bar target=%lu mods=%u sent=%d", (unsigned long)target, modifiers, sent);
 }
 
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     self.tracking = NO;
-    self.target = TKShiftTargetNone;
+    self.target = TKBarTargetNone;
     self.state = UIGestureRecognizerStateFailed;
 }
 
 @end
 
-static void TKInstallShiftPassthrough(UIView *accessory) {
-    if (!accessory || objc_getAssociatedObject(accessory, &TKShiftTapKey)) {
+static void TKInstallModifierPassthrough(UIView *accessory) {
+    if (!accessory || objc_getAssociatedObject(accessory, &TKModifierTapKey)) {
         return;
     }
-    TKShiftTapRecognizer *recognizer = [[TKShiftTapRecognizer alloc] init];
+    TKBarTapRecognizer *recognizer = [[TKBarTapRecognizer alloc] init];
     recognizer.cancelsTouchesInView = YES;
     recognizer.delaysTouchesEnded = YES;
     recognizer.delaysTouchesBegan = NO;
     [accessory addGestureRecognizer:recognizer];
-    objc_setAssociatedObject(accessory, &TKShiftTapKey, recognizer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(accessory, &TKModifierTapKey, recognizer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
 typedef UIView *(*TKInputAccessoryGetter)(id, SEL);
@@ -898,9 +962,9 @@ static UIView *TKInputAccessoryViewPassthrough(id self, SEL command) {
     UIView *original = TKOriginalInputAccessoryGetter
         ? TKOriginalInputAccessoryGetter(self, command)
         : nil;
-    // 原样返回，只顺手挂上 Shift 手势。不改返回值是刻意的：栏的高度、布局
+    // 原样返回，只顺手挂上修饰键手势。不改返回值是刻意的：栏的高度、布局
     // 与官方版完全一致，键盘总高度才不会被插件改变。
-    TKInstallShiftPassthrough(original);
+    TKInstallModifierPassthrough(original);
     return original;
 }
 
@@ -1067,7 +1131,7 @@ static void TermKeysInit(void) {
         }
         TKDiag(@"init %@ terminal=%@ sendKey=%p", bundleID, NSStringFromClass(TKTerminalClass()),
                (void *)TKSwiftSendKeyFunction());
-        // iGhostVT 自带附件栏：保留它，只挂 Shift 手势。键栏仍由下面的
+        // iGhostVT 自带附件栏：保留它，只挂修饰键手势。键栏仍由下面的
         // 统一逻辑负责浮在键盘上。
         TKInstallIGhostHooks();
         (void)[TKKeyboardBarController shared];
