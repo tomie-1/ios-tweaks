@@ -42,11 +42,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm/com.tomie.termkeys_iphoneos-arm.deb
-Size: 16344
-MD5sum: ee888eacd97ef4dfdaa83cfa81fd9ae7
-SHA1: 684e25dc6fa0148c256bd1b20a83ec59e5eaddaa
-SHA256: 5fef6d1c2a04c79d39d964e2e42c407b04a24b0e6c05b54d93687ca9d0fc7e86
-SHA512: 31bfeaa7d5d5c439449eda7c09beb304f1766fbdf4f4c610fbe7cae275bf4e68490cc257ca2cc3619c726ac15073b122b8fed9755d516b850963ad6a7ece2067
+Size: 16392
+MD5sum: b84808534d74f07240417b55ce343198
+SHA1: f66d4cf5542bbde86bff7754cbfed06c9028f644
+SHA256: 5c051b5defcd5b6898e20b773569fb3032b4ac13bd528d4a2899dfb4778e92fd
+SHA512: 013bd95eea98326be531e7265b41dcc79e5e66eae5cdfb181763e4f7a89eb549a25aba557aa2dd3551877fbe7c0fb7cf37c961acfad1e33d12e2a1da479a8dfb
 
 Package: com.tomie.tftool
 Name: TFTool
@@ -124,11 +124,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64/com.tomie.termkeys_iphoneos-arm64.deb
-Size: 16364
-MD5sum: cba5a871f0108044ea896cb1a3b01d57
-SHA1: 945c9f7b26bd5bc8b20edc09ac70298283fb3f60
-SHA256: d3139818fc25e1a876b88a908eb6f6749592689beddf1c92612bdd52281e9e90
-SHA512: ff0e6cd6965c413bdfd0d92f0093eb2c5de40609a1a3084668ee4d73cfe96336d0e65182096cf0eb8b1f0b94709e012cf482dfadda67d9af07463c49ceecffd3
+Size: 16428
+MD5sum: facf5433a6a588f7912eb7f9abb1ac2c
+SHA1: fc8a9702ceee8230cb09c6c327232b3243099c3d
+SHA256: 5794b8915b5d093eb8aed1f96d3ee55e113d8c455a676a47f31abd75102b28dc
+SHA512: 9838705e4fa1f33ccf8bef106af76c30e66bcf08b3774ab63e5d2a84022789c26d92f26fee9dc9f424c3014c60c5f13b13726ea5d1c51b22080e644e62b82e45
 
 Package: com.tomie.tftool
 Name: TFTool
@@ -206,11 +206,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64e/com.tomie.termkeys_iphoneos-arm64e.deb
-Size: 16348
-MD5sum: 4f225248dd5000d5533360d8afec3d50
-SHA1: 33f1634f5a49cf47f9d0d5142acc62968930d124
-SHA256: 60124c19d265dc7f54a2b66e6b65ac39caa685a545d14434734a8cd5e60624c0
-SHA512: e8d5d48d6cd213f695f82d18361b98ff6fcbb14b76f82342504f0955acf2d8ccb248c16c2c3ecf7abdada00d18cb2d5469aea4b5222aba97e66a38e70c890cb9
+Size: 16396
+MD5sum: c7d6c6fbcecc097a74451287c75e7295
+SHA1: 691492d125c9af8edd4ae7d25b8bd95245e0052a
+SHA256: 5b76fa98b38720154f12de9fa3e87264887958b02e1f8ef5b0ecee0584817046
+SHA512: b4b2949f1912d7ce6714854485f947b4be5c216092c2b64f6825723052e1e87dc2bb71392ada4011a2943abdaa15fd978b2af3c1acd802deecc26611ac05843c
 
 Package: com.tomie.tftool
 Name: TFTool
