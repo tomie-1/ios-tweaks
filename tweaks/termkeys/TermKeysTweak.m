@@ -37,8 +37,8 @@ static const CGFloat TKBarPadding = 4.0;
 // 两行固定：上面 F1–F12，下面 Shift/Ctrl/NL/方向键。高度不随状态变化。
 static const CGFloat TKBarHeight = TKRowHeight * 2 + TKRowGap + TKBarPadding * 2;
 static const CGFloat TKButtonSize = 34.0;
-// 间距取 5：下排同时放了两个 56pt 修饰键（Shift、Ctrl），在 375pt 宽的
-// 屏幕上 7pt 间距会排不下，5pt 刚好留出余量。
+// 间距取 5：下排同时放了两个 56pt 修饰键（Shift、Ctrl）。按 7pt 间距算，
+// 整排宽度会超过 320pt 窄屏的可视宽度，5pt 让下排在 320pt 上也能完整排下。
 static const CGFloat TKButtonSpacing = 5.0;
 
 #pragma mark - 诊断日志
@@ -315,13 +315,18 @@ typedef NS_ENUM(NSInteger, TKModifierState) {
 @implementation TKModifierController
 
 + (instancetype)sharedForKind:(TKModifierKind)kind {
+    if (kind < TKModifierKindShift || kind > TKModifierKindCtrl) {
+        return nil;
+    }
     static TKModifierController *controllers[TKModifierKindCtrl + 1];
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        controllers[TKModifierKindShift] = [[TKModifierController alloc] init];
-        controllers[TKModifierKindShift].kind = TKModifierKindShift;
-        controllers[TKModifierKindCtrl] = [[TKModifierController alloc] init];
-        controllers[TKModifierKindCtrl].kind = TKModifierKindCtrl;
+        TKModifierController *shift = [[TKModifierController alloc] init];
+        shift.kind = TKModifierKindShift;
+        controllers[TKModifierKindShift] = shift;
+        TKModifierController *ctrl = [[TKModifierController alloc] init];
+        ctrl.kind = TKModifierKindCtrl;
+        controllers[TKModifierKindCtrl] = ctrl;
     });
     return controllers[kind];
 }
@@ -330,7 +335,7 @@ typedef NS_ENUM(NSInteger, TKModifierState) {
     NSTimeInterval now = NSDate.date.timeIntervalSince1970;
     if (self.state == TKModifierStateInactive) {
         self.state = TKModifierStateArmed;
-    } else if (self.state == TKModifierStateArmed &&
+    } else if (self.state == TKModifierStateArmed && self.lastTapDate &&
                now - self.lastTapDate.timeIntervalSince1970 < 0.3) {
         self.state = TKModifierStateLocked;
     } else {
@@ -599,14 +604,17 @@ static TKKeyButton *TKMakeModifierButton(TKModifierKind kind,
     ]];
 
     TKModifierController *controller = [TKModifierController sharedForKind:kind];
+    __weak TKKeyButton *weakButton = button;
+    __weak UIView *weakDot = dot;
     button.onTap = ^{
         [controller toggle];
     };
-    __weak TKKeyButton *weakButton = button;
-    __weak UIView *weakDot = dot;
     void (^refresh)(void) = ^{
         TKKeyButton *target = weakButton;
         UIView *badge = weakDot;
+        if (!target) {
+            return;
+        }
         // 三态要一眼分得开：灰底深字 → 浅蓝底蓝字 → 实心蓝底白字 + 白点。
         // tintColor 只对图片生效，文字键面必须改标题色。
         TKModifierState state = controller.state;
