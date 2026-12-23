@@ -114,7 +114,7 @@ jobs:
       SDK_TAG: master-146e41f
       SDK_NAME: iPhoneOS16.5.sdk
       LDID_TAG: v2.1.5-procursus8
-      TOOLCHAIN_DIR: ${{ runner.temp }}/ios-toolchain
+      TOOLCHAIN_DIR: /tmp/ios-toolchain
     steps:
       - uses: actions/checkout@v4
       - name: Install cross-compile toolchain
