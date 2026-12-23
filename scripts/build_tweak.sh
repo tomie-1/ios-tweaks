@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 通用 iOS tweak 构建脚本（需 macOS + Xcode 命令行工具）
+# 通用 iOS tweak 构建脚本（支持 Linux clang+lld 交叉编译与 macOS Xcode）
 # 用法: bash scripts/build_tweak.sh <tweak目录> <输出目录>
 set -euo pipefail
 
@@ -37,14 +37,8 @@ FILTER="${FILTER:-}"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+HOST_OS="$(uname -s)"
 INSTALL_PATH="/Library/MobileSubstrate/DynamicLibraries/$TWEAK_NAME.dylib"
-
-COMMON=(-isysroot "$SDK" -dynamiclib -fobjc-arc -fmodules -Oz
-        -Wno-deprecated-declarations -Wno-unused-function
-        -framework Foundation -framework UIKit -framework WebKit -framework UserNotifications)
-
-echo "[*] $TWEAK_NAME  sdk=$SDK  ios>=$MIN_IOS"
 
 SOURCES=("$TWEAK_DIR/$SRC")
 if (( ${#EXTRA_SOURCES[@]} )); then
@@ -53,14 +47,52 @@ if (( ${#EXTRA_SOURCES[@]} )); then
   done
 fi
 
-xcrun --sdk iphoneos clang -target "arm64-apple-ios$MIN_IOS" "${COMMON[@]}" \
-    -install_name "$INSTALL_PATH" -o "$OUT/$TWEAK_NAME.dylib" "${SOURCES[@]}"
+if [ "$HOST_OS" = "Darwin" ]; then
+  SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+  COMMON=(-isysroot "$SDK" -dynamiclib -fobjc-arc -fmodules -Oz
+          -Wno-deprecated-declarations -Wno-unused-function
+          -framework Foundation -framework UIKit -framework WebKit -framework UserNotifications)
 
-strip -x "$OUT/$TWEAK_NAME.dylib" 2>/dev/null || true
-if command -v ldid >/dev/null 2>&1; then
-  ldid -S "$OUT/$TWEAK_NAME.dylib"          # ad-hoc；codesign 会多约 19KB
+  echo "[*] $TWEAK_NAME (macOS)  sdk=$SDK  ios>=$MIN_IOS"
+  xcrun --sdk iphoneos clang -target "arm64-apple-ios$MIN_IOS" "${COMMON[@]}" \
+      -install_name "$INSTALL_PATH" -o "$OUT/$TWEAK_NAME.dylib" "${SOURCES[@]}"
+
+  strip -x "$OUT/$TWEAK_NAME.dylib" 2>/dev/null || true
+  if command -v ldid >/dev/null 2>&1; then
+    ldid -S "$OUT/$TWEAK_NAME.dylib"          # ad-hoc；codesign 会多约 19KB
+  else
+    codesign -s - --force --timestamp=none "$OUT/$TWEAK_NAME.dylib"
+  fi
+  DPKG_FLAGS=()
 else
-  codesign -s - --force --timestamp=none "$OUT/$TWEAK_NAME.dylib"
+  SDK="${IOS_SDK:-${THEOS_SDK:-}}"
+  if [ -z "$SDK" ] || [ ! -d "$SDK" ]; then
+    echo "error: Linux cross-compile requires IOS_SDK (or THEOS_SDK) pointing to iPhoneOS*.sdk" >&2
+    exit 1
+  fi
+  LDID_BIN="${LDID:-$(command -v ldid || true)}"
+  if [ -z "$LDID_BIN" ] || [ ! -x "$LDID_BIN" ]; then
+    echo "error: Linux cross-compile requires executable ldid (set LDID or install in PATH)" >&2
+    exit 1
+  fi
+  COMMON=(-isysroot "$SDK" -dynamiclib -fuse-ld=lld -fobjc-arc -fmodules -Oz
+          -Wno-deprecated-declarations -Wno-unused-function
+          -framework Foundation -framework UIKit -framework WebKit -framework UserNotifications)
+
+  echo "[*] $TWEAK_NAME (Linux)  sdk=$SDK  ios>=$MIN_IOS"
+  clang -target "arm64-apple-ios$MIN_IOS" "${COMMON[@]}" \
+      -install_name "$INSTALL_PATH" -o "$OUT/$TWEAK_NAME.dylib" "${SOURCES[@]}"
+
+  if command -v llvm-strip >/dev/null 2>&1; then
+    llvm-strip -x "$OUT/$TWEAK_NAME.dylib"
+  fi
+  "$LDID_BIN" -S "$OUT/$TWEAK_NAME.dylib"
+
+  if command -v llvm-objdump >/dev/null 2>&1; then
+    llvm-objdump --macho --private-header "$OUT/$TWEAK_NAME.dylib" | grep -q "ARM64"
+    llvm-objdump --macho --all-headers "$OUT/$TWEAK_NAME.dylib" | grep -q "LC_CODE_SIGNATURE"
+  fi
+  DPKG_FLAGS=(--root-owner-group)
 fi
 
 makedeb() {
@@ -69,8 +101,10 @@ makedeb() {
   rm -rf "$d"
   mkdir -p "$d/DEBIAN" "$d$dest"
   cp "$OUT/$TWEAK_NAME.dylib" "$d$dest/$TWEAK_NAME.dylib"
+  chmod 755 "$d$dest/$TWEAK_NAME.dylib"
   if [ -n "$FILTER" ] && [ -f "$TWEAK_DIR/$FILTER" ]; then
     cp "$TWEAK_DIR/$FILTER" "$d$dest/$TWEAK_NAME.plist"
+    chmod 644 "$d$dest/$TWEAK_NAME.plist"
   fi
   cat > "$d/DEBIAN/control" <<EOF
 Package: $PKG_ID
@@ -89,7 +123,7 @@ EOF
     printf '#!/bin/bash\nkillall -9 %s 2>/dev/null || true\nexit 0\n' "$KILL_APP" > "$d/DEBIAN/postinst"
     chmod 755 "$d/DEBIAN/postinst"
   fi
-  dpkg-deb -b "$d" "$OUT/${PKG_ID}_${arch}.deb" >/dev/null
+  dpkg-deb "${DPKG_FLAGS[@]}" -b "$d" "$OUT/${PKG_ID}_${arch}.deb" >/dev/null
   echo "[*] ${PKG_ID}_${arch}.deb"
 }
 

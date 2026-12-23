@@ -105,15 +105,42 @@ jobs:
   build:
     needs: discover
     if: needs.discover.outputs.tweaks != '[]'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         tweak: ${{ fromJSON(needs.discover.outputs.tweaks) }}
+    env:
+      SDK_TAG: master-146e41f
+      SDK_NAME: iPhoneOS16.5.sdk
+      LDID_TAG: v2.1.5-procursus8
+      TOOLCHAIN_DIR: ${{ runner.temp }}/ios-toolchain
     steps:
       - uses: actions/checkout@v4
-      - name: Install tools
-        run: brew install dpkg ldid || brew install dpkg
+      - name: Install cross-compile toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm dpkg xz-utils curl
+      - name: Cache iOS SDK & ldid
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.TOOLCHAIN_DIR }}
+          key: ios-toolchain-${{ env.SDK_TAG }}-${{ env.SDK_NAME }}-${{ env.LDID_TAG }}
+      - name: Prepare iOS SDK & ldid
+        run: |
+          set -euo pipefail
+          mkdir -p "$TOOLCHAIN_DIR"
+          if [ ! -d "$TOOLCHAIN_DIR/$SDK_NAME" ]; then
+            curl -fL "https://github.com/theos/sdks/releases/download/${SDK_TAG}/${SDK_NAME}.tar.xz" \
+              -o "$TOOLCHAIN_DIR/${SDK_NAME}.tar.xz"
+            tar -xf "$TOOLCHAIN_DIR/${SDK_NAME}.tar.xz" -C "$TOOLCHAIN_DIR"
+            rm -f "$TOOLCHAIN_DIR/${SDK_NAME}.tar.xz"
+          fi
+          if [ ! -x "$TOOLCHAIN_DIR/ldid" ]; then
+            curl -fL "https://github.com/ProcursusTeam/ldid/releases/download/${LDID_TAG}/ldid_linux_x86_64" \
+              -o "$TOOLCHAIN_DIR/ldid"
+            chmod +x "$TOOLCHAIN_DIR/ldid"
+          fi
       - name: Short sha
         id: vars
         run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
@@ -123,7 +150,10 @@ jobs:
           VERSION=""
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then VERSION="${GITHUB_REF_NAME#v}"; fi
           mkdir -p "dist/${{ matrix.tweak }}"
-          VERSION="$VERSION" bash scripts/build_tweak.sh "tweaks/${{ matrix.tweak }}" "dist/${{ matrix.tweak }}"
+          IOS_SDK="$TOOLCHAIN_DIR/$SDK_NAME" \
+          LDID="$TOOLCHAIN_DIR/ldid" \
+          VERSION="$VERSION" \
+            bash scripts/build_tweak.sh "tweaks/${{ matrix.tweak }}" "dist/${{ matrix.tweak }}"
       - name: Upload artifact (${{ matrix.tweak }})
         uses: actions/upload-artifact@v4
         with:
