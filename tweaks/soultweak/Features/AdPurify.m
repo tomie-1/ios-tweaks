@@ -16,6 +16,8 @@ static void InstallHook(Class cls, SEL sel, IMP newImp, IMP *orig) {
     }
 }
 
+static const void *kHiddenByTweakKey = &kHiddenByTweakKey;
+
 static BOOL HookHideOnWindow(const char *className, BOOL (^shouldHide)(void)) {
     Class cls = objc_getClass(className);
     if (!cls) return NO;
@@ -25,7 +27,17 @@ static BOOL HookHideOnWindow(const char *className, BOOL (^shouldHide)(void)) {
     void (*orig)(id, SEL) = (void (*)(id, SEL))method_getImplementation(m);
     IMP newImp = imp_implementationWithBlock(^(id selfObj) {
         if (orig) orig(selfObj, sel);
-        if (shouldHide()) ((UIView *)selfObj).hidden = YES;
+        if (![selfObj isKindOfClass:UIView.class]) return;
+        UIView *view = (UIView *)selfObj;
+        if (shouldHide()) {
+            if (!view.hidden) {
+                objc_setAssociatedObject(view, kHiddenByTweakKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            view.hidden = YES;
+        } else if (objc_getAssociatedObject(view, kHiddenByTweakKey)) {
+            view.hidden = NO;
+            objc_setAssociatedObject(view, kHiddenByTweakKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
     });
     if (!class_addMethod(cls, sel, newImp, method_getTypeEncoding(m))) {
         method_setImplementation(m, newImp);

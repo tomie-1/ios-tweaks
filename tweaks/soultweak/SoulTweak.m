@@ -92,28 +92,40 @@ static void SoulPresentPicker(SoulGameMode mode, void (^done)(NSInteger value)) 
 static void SoulHookSendDice(id self, SEL _cmd, long long value, id to) {
     gSeq++;
     SoulLog(@"dice hook #%d value=%lld inOrig=%d showing=%d self=%@", gSeq, value, (int)gInOrig, (int)gPickerShowing, NSStringFromClass([self class]));
-    if (gInOrig || !SoulDiceOn()) { gOrigSendRollDice(self, _cmd, value, to); return; }
+    if (gInOrig || !SoulDiceOn()) {
+        if (gOrigSendRollDice) gOrigSendRollDice(self, _cmd, value, to);
+        return;
+    }
     SoulPresentPicker(SoulGameModeDice, ^(NSInteger chosen) {
         if (chosen == NSNotFound) { SoulLog(@"dice cancelled"); return; }
         long long out = (chosen < 0) ? value : (long long)chosen;
         SoulLog(@"dice send out=%lld", out);
         gInOrig = YES;
-        gOrigSendRollDice(self, _cmd, out, to);
-        gInOrig = NO;
+        @try {
+            if (gOrigSendRollDice) gOrigSendRollDice(self, _cmd, out, to);
+        } @finally {
+            gInOrig = NO;
+        }
     });
 }
 
 static void SoulHookSendFinger(id self, SEL _cmd, long long value, id to) {
     gSeq++;
     SoulLog(@"finger hook #%d value=%lld inOrig=%d showing=%d self=%@", gSeq, value, (int)gInOrig, (int)gPickerShowing, NSStringFromClass([self class]));
-    if (gInOrig || !SoulDiceOn()) { gOrigSendFinger(self, _cmd, value, to); return; }
+    if (gInOrig || !SoulDiceOn()) {
+        if (gOrigSendFinger) gOrigSendFinger(self, _cmd, value, to);
+        return;
+    }
     SoulPresentPicker(SoulGameModeFinger, ^(NSInteger chosen) {
         if (chosen == NSNotFound) { SoulLog(@"finger cancelled"); return; }
         long long out = (chosen < 0) ? value : (long long)chosen;
         SoulLog(@"finger send out=%lld", out);
         gInOrig = YES;
-        gOrigSendFinger(self, _cmd, out, to);
-        gInOrig = NO;
+        @try {
+            if (gOrigSendFinger) gOrigSendFinger(self, _cmd, out, to);
+        } @finally {
+            gInOrig = NO;
+        }
     });
 }
 
@@ -289,7 +301,7 @@ static BOOL SoulInstallTabBarEntryHooks(void) {
 }
 
 static void SoulHookWebDidAppear(id self, SEL _cmd, BOOL animated) {
-    gOrigWebDidAppear(self, _cmd, animated);
+    if (gOrigWebDidAppear) gOrigWebDidAppear(self, _cmd, animated);
     NSString *url = SoulWebURL(self);
     SoulLog(@"web appear");
     NSString *path = url.lowercaseString;
@@ -399,13 +411,13 @@ static BOOL gAntiRecallPC = NO, gAntiRecallGC = NO, gAntiRecallBadge = NO;
    拦掉它就等于不把原消息替换成撤回提示。 */
 /* ===== 防撤回「已拦截」角标 ===== */
 
-static NSMutableSet<NSString *> *gRecallBlockedIds = nil;
+static NSMutableOrderedSet<NSString *> *gRecallBlockedIds = nil;
 static NSLock *gRecallBlockedLock = nil;
 
 static void SoulRecallStore(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        gRecallBlockedIds = [NSMutableSet set];
+        gRecallBlockedIds = [NSMutableOrderedSet orderedSet];
         NSDictionary *rd = [NSDictionary dictionaryWithContentsOfFile:SoulDataPath(@"recall.plist")];
         id saved = rd[kSoulRecallBlocked] ?: rd[kSoulLegacyRecallBlocked];
         if ([saved isKindOfClass:[NSArray class]]) {
@@ -420,7 +432,7 @@ static void SoulRecallStore(void) {
 /* 拦截记录落盘：重启后角标仍在（消息本体因拦了 DB 更新而保留） */
 static void SoulRecallPersist(void) {
     if (!gRecallBlockedIds) return;
-    [@{kSoulRecallBlocked: [gRecallBlockedIds allObjects]} writeToFile:SoulDataPath(@"recall.plist") atomically:YES];
+    [@{kSoulRecallBlocked: [gRecallBlockedIds array]} writeToFile:SoulDataPath(@"recall.plist") atomically:YES];
 }
 
 static NSString *SoulMsgIdOf(id obj) {
@@ -465,7 +477,9 @@ static void SoulRecallMarkBlocked(id obj) {
     NSString *mid = SoulRecallMsgId(obj);
     if (!mid.length) return;
     [gRecallBlockedLock lock];
-    if (gRecallBlockedIds.count > 400) [gRecallBlockedIds removeAllObjects];
+    if (gRecallBlockedIds.count >= 400) {
+        [gRecallBlockedIds removeObjectsInRange:NSMakeRange(0, gRecallBlockedIds.count - 300)];
+    }
     [gRecallBlockedIds addObject:mid];
     SoulRecallPersist();
     [gRecallBlockedLock unlock];
@@ -554,6 +568,72 @@ static void (*originalProfileUpdate)(id, SEL, id);
 static void (*originalProcessLayouts)(id, SEL, id, id);
 static void (*originalTimeBarConfig)(id, SEL, id);
 static double (*originalMsgCellHeight)(id, SEL);
+static void (*originalReloadMsgLayout)(id, SEL, id);
+static void (*originalSmoothReloadUI)(id, SEL);
+static void (*originalForceReloadUI)(id, SEL);
+
+// 宿主 SODCDisplayCenter 的 smoothReloadDisplayUI / forceReloadDisplayUI / reloadMsgLayout:
+// 已用 CATransaction setDisableActions:YES + RowAnimationNone，但缺少 UIView performWithoutAnimation:，
+// 导致进入聊天页顶部横幅或行高变化时整表闪现 1 帧旧/新 cell 叠影。独立修复，不影响 _displayUIDoAnimation。
+static void ReloadMsgLayoutNoFlash(id self, SEL cmd, id layout) {
+    if ([NSThread isMainThread]) {
+        [UIView performWithoutAnimation:^{
+            if (originalReloadMsgLayout) originalReloadMsgLayout(self, cmd, layout);
+        }];
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [UIView performWithoutAnimation:^{
+                if (originalReloadMsgLayout) originalReloadMsgLayout(self, cmd, layout);
+            }];
+        });
+    }
+}
+
+static void SmoothReloadUINoFlash(id self, SEL cmd) {
+    if ([NSThread isMainThread]) {
+        [UIView performWithoutAnimation:^{
+            if (originalSmoothReloadUI) originalSmoothReloadUI(self, cmd);
+        }];
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [UIView performWithoutAnimation:^{
+                if (originalSmoothReloadUI) originalSmoothReloadUI(self, cmd);
+            }];
+        });
+    }
+}
+
+static void ForceReloadUINoFlash(id self, SEL cmd) {
+    if ([NSThread isMainThread]) {
+        [UIView performWithoutAnimation:^{
+            if (originalForceReloadUI) originalForceReloadUI(self, cmd);
+        }];
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [UIView performWithoutAnimation:^{
+                if (originalForceReloadUI) originalForceReloadUI(self, cmd);
+            }];
+        });
+    }
+}
+
+static BOOL SoulInstallChatReloadFixHooks(void) {
+    Class dcBase = objc_getClass("SODCDisplayCenter");
+    if (!dcBase) return NO;
+    if (!originalReloadMsgLayout) {
+        SoulInstallMethodHook(dcBase, NSSelectorFromString(@"reloadMsgLayout:"),
+                              (IMP)ReloadMsgLayoutNoFlash, (IMP *)&originalReloadMsgLayout);
+    }
+    if (!originalSmoothReloadUI) {
+        SoulInstallMethodHook(dcBase, NSSelectorFromString(@"smoothReloadDisplayUI"),
+                              (IMP)SmoothReloadUINoFlash, (IMP *)&originalSmoothReloadUI);
+    }
+    if (!originalForceReloadUI) {
+        SoulInstallMethodHook(dcBase, NSSelectorFromString(@"forceReloadDisplayUI"),
+                              (IMP)ForceReloadUINoFlash, (IMP *)&originalForceReloadUI);
+    }
+    return originalReloadMsgLayout && originalSmoothReloadUI && originalForceReloadUI;
+}
 
 static void ProcessTimeBarLayouts(id self, SEL cmd, id dc, id layouts) {
     originalProcessLayouts(self, cmd, dc, layouts);
@@ -576,7 +656,7 @@ static double TimeBarAwareCellHeight(id self, SEL cmd) {
         istimeSel = NSSelectorFromString(@"istime");
     });
     if (msgCls && [self isKindOfClass:msgCls] && [self respondsToSelector:istimeSel]) {
-        if (((BOOL (*)(id, SEL))objc_msgSend)(self, istimeSel)) return 0.0;
+        if (((BOOL (*)(id, SEL))objc_msgSend)(self, istimeSel)) return 0.01;
     }
     return h;
 }
@@ -1565,9 +1645,9 @@ static void SoulTweakInit(void) {
                                   (IMP)SoulHookSendDice, (IMP *)&gOrigSendRollDice);
             SoulInstallMethodHook(sender, NSSelectorFromString(@"sendFingerIMMessage:to:"),
                                   (IMP)SoulHookSendFinger, (IMP *)&gOrigSendFinger);
-            SoulInstallInputHooks();
         }
     }
+    if (!SoulSkipGroup(@"blockinput")) SoulInstallInputHooks();
     if (!SoulSkipGroup(@"web")) {
         Class webvc = objc_getClass("SOWebViewController");
         if (webvc) {
@@ -1596,6 +1676,7 @@ static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"purify")) SoulRetryInstall(^BOOL{ return SoulInstallPurifyHooks(); }, 24);
     if (!SoulSkipGroup(@"screenshotaudit")) SoulRetryInstall(^BOOL{ return SoulInstallScreenshotAuditHooks(); }, 24);
     if (!SoulSkipGroup(@"sysnoticefix")) SoulInstallSystemNoticeLayoutFixHooks();
+    if (!SoulSkipGroup(@"chatreloadfix")) SoulRetryInstall(^BOOL{ return SoulInstallChatReloadFixHooks(); }, 20);
     SoulInstallClearNotif();
     [[NSNotificationCenter defaultCenter] addObserverForName:kSoulConfigDidImportNotification
                                                       object:nil queue:[NSOperationQueue mainQueue]

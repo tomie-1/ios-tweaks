@@ -200,6 +200,10 @@ static UIView *MountedView(UIView *cell, const char *field) {
         view.bounds.size.width < 2 || view.bounds.size.height < 2) return nil;
     for (UIView *v = view; v && v != cell; v = v.superview)
         if (v.hidden || v.alpha < 0.01) return nil;
+    if ([view isKindOfClass:UIImageView.class]) {
+        UIImageView *iv = (UIImageView *)view;
+        if (!iv.image && !iv.animationImages.count) return nil;
+    }
     return view;
 }
 
@@ -293,7 +297,8 @@ UIView *SoulCardFooterView(UIView *cell, UIView *anchor) {
 }
 
 int SoulCollectRowObstacles(UIView *cell, UIView *anchor, STBounds *out, int limit) {
-    static const char *excluded[] = {"_readImage", "_messageStatusImage", "_messagesendingImage",
+    // 排除瞬态发送转圈 _messagesendingImage，避免发送→回执瞬间时间标签左右跳动重影
+    static const char *excluded[] = {"_readImage", "_messageStatusImage",
         "_headPortraitView", "_selectModeView", "_msgFromTailView", "_leftEditBtn"};
     int count = 0;
     for (NSUInteger i=0; i<sizeof(excluded)/sizeof(excluded[0]) && count < limit; ++i) {
@@ -404,17 +409,19 @@ void SoulRenderTime(UIView *cell, UIView *bubble, UIView *badge) {
             ? STTimeFrame(message, mine, cell.bounds.size.width, cell.bounds.size.height, w, h, obstacles, count, &f)
             : STCardTimeFrame(message, footerRect, mine, cell.bounds.size.width, cell.bounds.size.height, w, h, obstacles, count, &f);
         if (!fits) continue;
-        if (![label.text isEqualToString:display]) {
-            label.numberOfLines = twoLines ? 2 : 1;
-            label.text = display;
-        }
-        label.textAlignment = mine ? NSTextAlignmentRight : NSTextAlignmentLeft;
-        if (label.superview != cell) {
-            objc_setAssociatedObject(cell, &timeLabelKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            [cell addSubview:label];
-        }
         CGRect frame = CGRectMake(f.x, f.y, f.w, f.h);
-        if (!CGRectEqualToRect(label.frame, frame)) label.frame = frame;
+        [UIView performWithoutAnimation:^{
+            if (![label.text isEqualToString:display]) {
+                label.numberOfLines = twoLines ? 2 : 1;
+                label.text = display;
+            }
+            label.textAlignment = mine ? NSTextAlignmentRight : NSTextAlignmentLeft;
+            if (label.superview != cell) {
+                objc_setAssociatedObject(cell, &timeLabelKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                [cell addSubview:label];
+            }
+            if (!CGRectEqualToRect(label.frame, frame)) label.frame = frame;
+        }];
         return;
     }
     SoulRemoveTime(cell);

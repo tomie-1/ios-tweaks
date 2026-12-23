@@ -154,22 +154,24 @@ BOOL SoulRenderRecallBadge(UIView *cell, UIView *fallbackBubble, BOOL blocked) {
         RestoreRecallClips(cell);
     }
 
-    BOOL changed = NO;
-    if (label.superview != cell) {
-        objc_setAssociatedObject(cell, &recallBadgeKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [cell addSubview:label];
-        changed = YES;
-    }
-    if (label.hidden) {
-        label.hidden = NO;
-        changed = YES;
-    }
-    if (!CGRectEqualToRect(label.frame, frame)) {
-        label.frame = frame;
-        changed = YES;
-        SoulLog(@"anti-recall: badge placed cell=%@ avatar=%d footer=%d -> (%.1f,%.1f,%.1f,%.1f)",
-                NSStringFromClass(cell.class), hasAvatar, hasFooter, f.x, f.y, f.w, f.h);
-    }
-    [cell bringSubviewToFront:label];
+    __block BOOL changed = NO;
+    [UIView performWithoutAnimation:^{
+        if (label.superview != cell) {
+            objc_setAssociatedObject(cell, &recallBadgeKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [cell addSubview:label];
+            changed = YES;
+        }
+        if (label.hidden) {
+            label.hidden = NO;
+            changed = YES;
+        }
+        if (!CGRectEqualToRect(label.frame, frame)) {
+            label.frame = frame;
+            changed = YES;
+            SoulLog(@"anti-recall: badge placed cell=%@ avatar=%d footer=%d -> (%.1f,%.1f,%.1f,%.1f)",
+                    NSStringFromClass(cell.class), hasAvatar, hasFooter, f.x, f.y, f.w, f.h);
+        }
+        [cell bringSubviewToFront:label];
+    }];
     return changed;
 }
