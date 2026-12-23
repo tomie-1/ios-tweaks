@@ -470,6 +470,12 @@ static void SoulSnapUpdateCountdown(id self, SEL _cmd) {
         }
         return;
     }
+    if (objc_getAssociatedObject(self, kSoulSnapCountdownLoggedKey)) {
+        if ([self isKindOfClass:[UIView class]]) {
+            ((UIView *)self).hidden = NO;
+        }
+        objc_setAssociatedObject(self, kSoulSnapCountdownLoggedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     if (gOrigSnapUpdateCountdown) gOrigSnapUpdateCountdown(self, _cmd);
 }
 

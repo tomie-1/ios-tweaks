@@ -82,12 +82,19 @@ assert "STCardTimeFrame(" in time_code and '"_bottomView"' in time_code
 assert "STTimeFrame(" in time_code and "CGRect slots[]" not in time_code
 assert "HH:mm:ss" in time_code and "yyyy-MM-dd HH:mm" in time_code and "yyyy-MM-dd HH:mm:ss" in time_code
 assert "SOChatTimeTableViewCell" in main and "ProcessTimeBarLayouts" in main and "TimeBarAwareCellHeight" in main
+assert "ReloadMsgLayoutNoFlash" in main and "SmoothReloadUINoFlash" in main and "ForceReloadUINoFlash" in main
+assert "SoulInstallChatReloadFixHooks" in main and 'SoulSkipGroup(@"chatreloadfix")' in main and "return 0.01;" in main
+assert "NSMutableOrderedSet" in main and "removeObjectsInRange:" in main
+assert 'SoulSkipGroup(@"blockinput")' in main
+assert "performWithoutAnimation" in time_code and "performWithoutAnimation" in badge_code
+assert '"_messagesendingImage"' not in time_code and "iv.image" in time_code
 assert "SoulHideNativeTimeBar" in read("UI/Tools.m")
 assert "SoulInstallSnapUnlockHooks" in main and "NSURLSession" not in main
 assert "SoulInstallSystemNoticeLayoutFixHooks" in main
 assert "SoulInstallAdHooks" in main and "SoulInstallPurifyHooks" in main
 assert "SoulInstallScreenshotAuditHooks" in main
 ad_code = read("Features/AdPurify.m")
+assert "kHiddenByTweakKey" in ad_code and "view.hidden = NO;" in ad_code
 assert "SoulAdChatBannerAdView" in ad_code and "SoulAdAcceleratePopupView" in ad_code
 assert "SOMainSquareFloatingBall" in ad_code and "msgTypeAllowsAskTunTun:" in ad_code
 assert "SOGlobalPopupViewManager" in ad_code and "SOFurionHandler25" in ad_code

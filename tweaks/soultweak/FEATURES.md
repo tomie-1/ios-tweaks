@@ -22,7 +22,7 @@
 |功能|键名|默认|注册组或文件|注意事项|
 |---|---|---|---|---|
 |禁止已读回执|block_read|关|blockread|真机已验证有效|
-|隐藏输入与访问状态|block_input|关|dice / blockview|输入与主页分两路注册，输入依赖骰子分组|
+|隐藏输入与访问状态|block_input|关|blockinput / blockview|输入与主页分两路独立注册，已解除对骰子分组的依赖|
 |拦截私聊截屏上报|block_screenshot_audit|关|screenshotaudit / Features/ScreenshotAudit.m|拦截 6.46+ `_TtC15SoulPrivateChat26SOPCScreenshotAuditManager` 截屏审计（`chat/spam/snapshotCheck` 与 RN 弹窗），开关实时生效|
 |回前台清理通知|clear_notif|关|Features/Notifications.m|已改为区分真正从后台切回与冷启动，不再因控制中心或系统弹窗关闭误触发|
 
@@ -60,6 +60,7 @@ REA 识别了 arm64 主程序。类分析后端不可用，以下结果来自对
 - 私聊已读方法（0x5e0b2c0）同时引用 sendSingleReadIMMessage:to: 和 clearUnreadCountWithId:。已移除未生效的自动标记已读，仅保留真机确认有效的禁止已读回执。
 - 私聊语音刷新（0x5b8675c）读取 voiceIMModel.word，按钮方法（0x5b889ec）使用 convertAudioBtnBlock。基类 model（0x5e51070）读取 msgLayout。新逻辑无法确认当前模型、消息 ID 或回调时会跳过本次操作。
 - 消息列表系统通知行 `_TtC12SoulChatList20SoulSystemNoticeCell`（`calculateLayout` 位于 `0x47959c4`）在测量副标题时传入 `maxHeight = DBL_MAX` 且仅做 `max(20.0, height)` 而无单行上限，遇到含换行符或折行的通知文本时 `contentFrame` 会膨胀到多行高度导致单行 `UILabel` 下沉错位；`Features/SystemNoticeLayoutFix.m`（注册组 `sysnoticefix`，无需额外开关）将其单行测量高度约束到 `ceil(font.lineHeight)`（不低于 20pt）。
+- 私聊列表刷新中心 `SODCDisplayCenter` 的 `smoothReloadDisplayUI`、`forceReloadDisplayUI` 与 `reloadMsgLayout:` 虽设置了 `[CATransaction setDisableActions:YES]` 与 `UITableViewRowAnimationNone`，但未包裹 `[UIView performWithoutAnimation:]`，导致进聊顶部横幅触发表格刷新时出现 1 帧旧/新 cell 叠影；独立注册组 `chatreloadfix`（`SoulInstallChatReloadFixHooks`）为这三个无动画刷新方法补齐 `[UIView performWithoutAnimation:]`，不影响 `_displayUIDoAnimation`。
 - 检查搜索与分组页显示相同的开关状态，清空搜索恢复当前分类。星环直接打开聊天，顶部切换五组，不需要先选择菜单。检查标题不重复、横屏按钮避开安全区，设置页星环可拖动且不会跟随到其他页面。首页、二级页和搜索键盘弹出时，点窗外关闭整个助手，点窗内空白不关闭。检查横竖屏、浅色及深色下标题的对比度。骰子和猜拳点击背景不应退出，取消后可重新打开，快速连点发送应只触发一次。
 
 ## 消息时间与界面验收
