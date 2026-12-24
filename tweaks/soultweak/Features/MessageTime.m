@@ -1,6 +1,7 @@
 #import "MessageTime.h"
 #import "TimePosition.h"
 #import "../Core/Config.h"
+#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
 static char timeLabelKey, profileTimeKey, timeModelStampKey, timeBarStampKey, timeBarOrigTextKey, timeBarOrigClipsKey;
@@ -411,6 +412,8 @@ void SoulRenderTime(UIView *cell, UIView *bubble, UIView *badge) {
         if (!fits) continue;
         CGRect frame = CGRectMake(f.x, f.y, f.w, f.h);
         [UIView performWithoutAnimation:^{
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
             if (![label.text isEqualToString:display]) {
                 label.numberOfLines = twoLines ? 2 : 1;
                 label.text = display;
@@ -421,6 +424,7 @@ void SoulRenderTime(UIView *cell, UIView *bubble, UIView *badge) {
                 [cell addSubview:label];
             }
             if (!CGRectEqualToRect(label.frame, frame)) label.frame = frame;
+            [CATransaction commit];
         }];
         return;
     }

@@ -2,6 +2,7 @@
 #import "MessageTime.h"
 #import "TimePosition.h"
 #import "../Core/Logger.h"
+#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
 const NSInteger kSoulRecallBadgeTag = 0x534C5242; /* 'SLRB' */
@@ -156,6 +157,8 @@ BOOL SoulRenderRecallBadge(UIView *cell, UIView *fallbackBubble, BOOL blocked) {
 
     __block BOOL changed = NO;
     [UIView performWithoutAnimation:^{
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
         if (label.superview != cell) {
             objc_setAssociatedObject(cell, &recallBadgeKey, label, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             [cell addSubview:label];
@@ -172,6 +175,7 @@ BOOL SoulRenderRecallBadge(UIView *cell, UIView *fallbackBubble, BOOL blocked) {
                     NSStringFromClass(cell.class), hasAvatar, hasFooter, f.x, f.y, f.w, f.h);
         }
         [cell bringSubviewToFront:label];
+        [CATransaction commit];
     }];
     return changed;
 }

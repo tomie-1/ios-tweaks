@@ -5,6 +5,7 @@
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <mach-o/dyld.h>
 #include <dlfcn.h>
@@ -542,6 +543,12 @@ static void (*originalTimeReuse)(id, SEL);
 
 static void LayoutWithTime(id cell, SEL cmd) {
     originalTimeLayout(cell, cmd);
+    if ([cell isKindOfClass:[UITableViewCell class]]) {
+        UIView *cv = ((UITableViewCell *)cell).contentView;
+        [UIView performWithoutAnimation:^{
+            [cv layoutIfNeeded];
+        }];
+    }
     UIView *bubble = SoulBubbleView(cell);
     if (!SoulSkipGroup(@"recall")) {
         BOOL blocked = SoulDef(kSoulAntiRecall) && SoulRecallIsBlockedForCell(cell, nil);
@@ -785,6 +792,21 @@ static void SoulHookDisplayWillCell(id self, SEL _cmd, id dc, id cell, id layout
     BOOL b = SoulDef(kSoulAntiRecall) && SoulRecallIsBlockedForCell(cell, layout);
     if (b) SoulLog(@"anti-recall: badge shown");
     SoulApplyRecallBadge(cell, b);
+    BOOL needTime = SoulDef(kSoulMessageTime) && !SoulSkipGroup(@"time");
+    if ((needTime || b) && [cell isKindOfClass:UITableViewCell.class]) {
+        Class pcCell = objc_getClass("SOPrivateChatTableViewCell");
+        if (!pcCell || [cell isKindOfClass:pcCell]) {
+            UITableViewCell *tc = (UITableViewCell *)cell;
+            [UIView performWithoutAnimation:^{
+                [CATransaction begin];
+                [CATransaction setDisableActions:YES];
+                [tc.contentView layoutIfNeeded];
+                [tc setNeedsLayout];
+                [tc layoutIfNeeded];
+                [CATransaction commit];
+            }];
+        }
+    }
     if (b && [cell isKindOfClass:UIView.class]) {
         __weak UIView *wc = cell;
         dispatch_async(dispatch_get_main_queue(), ^{
