@@ -87,6 +87,8 @@ assert "SoulInstallChatReloadFixHooks" in main and 'SoulSkipGroup(@"chatreloadfi
 assert "NSMutableOrderedSet" in main and "removeObjectsInRange:" in main
 assert 'SoulSkipGroup(@"blockinput")' in main
 assert "performWithoutAnimation" in time_code and "performWithoutAnimation" in badge_code
+assert "setDisableActions:YES" in time_code and "setDisableActions:YES" in badge_code
+assert "[cv layoutIfNeeded];" in main and "[tc.contentView layoutIfNeeded];" in main
 assert '"_messagesendingImage"' not in time_code and "iv.image" in time_code
 assert "SoulHideNativeTimeBar" in read("UI/Tools.m")
 assert "SoulInstallSnapUnlockHooks" in main and "NSURLSession" not in main
