@@ -229,8 +229,7 @@ static BOOL TKIsTerminalView(UIResponder *responder) {
     return responder && terminalClass && [responder isKindOfClass:terminalClass];
 }
 
-static BOOL TKTryNativeKey(uint8_t key, uint32_t modifiers) {
-    UIResponder *input = TKCurrentInput();
+static BOOL TKSendNativeKeyToResponder(UIResponder *input, uint8_t key, uint32_t modifiers) {
     if (!TKIsTerminalView(input)) {
         return NO;
     }
@@ -241,6 +240,12 @@ static BOOL TKTryNativeKey(uint8_t key, uint32_t modifiers) {
     return TKCallSwiftSendKey(input, key, modifiers, function) ? YES : NO;
 }
 
+static BOOL TKTryNativeKey(uint8_t key, uint32_t modifiers) {
+    return TKSendNativeKeyToResponder(TKCurrentInput(), key, modifiers);
+}
+
+static BOOL TKInsertingSyntheticText;
+
 static void TKInsertText(NSString *text) {
     if (text.length == 0) {
         return;
@@ -248,7 +253,9 @@ static void TKInsertText(NSString *text) {
     UIResponder *input = TKCurrentInput();
     SEL insert = @selector(insertText:);
     if (input && [input respondsToSelector:insert]) {
+        TKInsertingSyntheticText = YES;
         ((void (*)(id, SEL, NSString *))objc_msgSend)(input, insert, text);
+        TKInsertingSyntheticText = NO;
     }
 }
 
@@ -381,6 +388,90 @@ static uint32_t TKConsumeModifiers(void) {
         modifiers |= TKModifierCtrl;
     }
     return modifiers;
+}
+
+// 把系统键盘送来的单个 ASCII 字符映射回 US 布局的物理键。
+// Ctrl 必须经过 Ghostty 的按键编码器才能得到真正的控制字符；把文本直接
+// insertText 进去只会得到普通字母。这里的序号就是 TerminalKey 的声明顺序。
+static BOOL TKTerminalKeyForTypedCharacter(unichar ch,
+                                            uint8_t *key,
+                                            uint32_t *extraModifiers) {
+    *extraModifiers = 0;
+    if (ch >= 'a' && ch <= 'z') {
+        *key = (uint8_t)(19 + (ch - 'a'));
+        return YES;
+    }
+    if (ch >= 'A' && ch <= 'Z') {
+        *key = (uint8_t)(19 + (ch - 'A'));
+        *extraModifiers = TKModifierShift;
+        return YES;
+    }
+    if (ch >= '0' && ch <= '9') {
+        *key = (uint8_t)(5 + (ch - '0'));
+        return YES;
+    }
+    switch (ch) {
+        case '`': *key = 0; return YES;
+        case '~': *key = 0; *extraModifiers = TKModifierShift; return YES;
+        case '\\': *key = 1; return YES;
+        case '|': *key = 1; *extraModifiers = TKModifierShift; return YES;
+        case '[': *key = 2; return YES;
+        case '{': *key = 2; *extraModifiers = TKModifierShift; return YES;
+        case ']': *key = 3; return YES;
+        case '}': *key = 3; *extraModifiers = TKModifierShift; return YES;
+        case ',': *key = 4; return YES;
+        case '<': *key = 4; *extraModifiers = TKModifierShift; return YES;
+        case ')': *key = 5; *extraModifiers = TKModifierShift; return YES;
+        case '!': *key = 6; *extraModifiers = TKModifierShift; return YES;
+        case '@': *key = 7; *extraModifiers = TKModifierShift; return YES;
+        case '#': *key = 8; *extraModifiers = TKModifierShift; return YES;
+        case '$': *key = 9; *extraModifiers = TKModifierShift; return YES;
+        case '%': *key = 10; *extraModifiers = TKModifierShift; return YES;
+        case '^': *key = 11; *extraModifiers = TKModifierShift; return YES;
+        case '&': *key = 12; *extraModifiers = TKModifierShift; return YES;
+        case '*': *key = 13; *extraModifiers = TKModifierShift; return YES;
+        case '(': *key = 14; *extraModifiers = TKModifierShift; return YES;
+        case '=': *key = 15; return YES;
+        case '+': *key = 15; *extraModifiers = TKModifierShift; return YES;
+        case '-': *key = 45; return YES;
+        case '_': *key = 45; *extraModifiers = TKModifierShift; return YES;
+        case '.': *key = 46; return YES;
+        case '>': *key = 46; *extraModifiers = TKModifierShift; return YES;
+        case '\'': *key = 47; return YES;
+        case '"': *key = 47; *extraModifiers = TKModifierShift; return YES;
+        case ';': *key = 48; return YES;
+        case ':': *key = 48; *extraModifiers = TKModifierShift; return YES;
+        case '/': *key = 49; return YES;
+        case '?': *key = 49; *extraModifiers = TKModifierShift; return YES;
+        case ' ': *key = 62; return YES;
+        case '\t': *key = 63; return YES;
+        case '\n':
+        case '\r': *key = 57; return YES;
+        default: return NO;
+    }
+}
+
+typedef void (*TKInsertTextFn)(id, SEL, NSString *);
+static TKInsertTextFn TKOriginalInsertText;
+
+static void TKInsertTextReplacement(id self, SEL command, NSString *text) {
+    // 只接管 Ctrl 生效时的单个字符输入；粘贴、联想文本和输入法预编辑
+    // 保持原路径。Shift 单独使用时仍由系统键盘自己处理。
+    if (!TKInsertingSyntheticText && text.length == 1 &&
+        [[TKModifierController sharedForKind:TKModifierKindCtrl] isActive]) {
+        uint8_t key = 0;
+        uint32_t extraModifiers = 0;
+        if (TKTerminalKeyForTypedCharacter([text characterAtIndex:0], &key, &extraModifiers)) {
+            uint32_t modifiers = TKConsumeModifiers() | extraModifiers;
+            if (TKSendNativeKeyToResponder((UIResponder *)self, key, modifiers)) {
+                TKDiag(@"typed key=%u mods=%u", key, modifiers);
+                return;
+            }
+        }
+    }
+    if (TKOriginalInsertText) {
+        TKOriginalInsertText(self, command, text);
+    }
 }
 
 static BOOL TKAnyModifierActive(void) {
@@ -989,7 +1080,14 @@ static BOOL TKInstallIGhostHooks(void) {
     }
     TKOriginalInputAccessoryGetter = (TKInputAccessoryGetter)method_getImplementation(accessoryMethod);
     method_setImplementation(accessoryMethod, (IMP)TKInputAccessoryViewPassthrough);
-    TKDiag(@"hook installed on %@", NSStringFromClass(terminalClass));
+    Method insertMethod = class_getInstanceMethod(terminalClass, @selector(insertText:));
+    if (insertMethod) {
+        TKOriginalInsertText = (TKInsertTextFn)method_getImplementation(insertMethod);
+        method_setImplementation(insertMethod, (IMP)TKInsertTextReplacement);
+    } else {
+        TKDiag(@"hook: insertText missing");
+    }
+    TKDiag(@"hook installed on %@ insertText=%d", NSStringFromClass(terminalClass), insertMethod != NULL);
     return YES;
 }
 
