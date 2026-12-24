@@ -72,6 +72,8 @@ static void LBL(NSString *fmt, ...) {
 + (instancetype)shareInstance;
 - (LNDCConfigModel *)currentConfigModel;
 - (NSString *)currentConfigFileName;
+- (id)configParser;
+- (BOOL)saveConfig:(BOOL)flag;
 - (void)postChangeNoti;
 @end
 
@@ -99,6 +101,12 @@ static void msg1(id o, NSString *s, id arg) {
     SEL sel = NSSelectorFromString(s);
     if (![o respondsToSelector:sel]) return;
     @try { ((void (*)(id, SEL, id))objc_msgSend)(o, sel, arg); } @catch (NSException *e) {}
+}
+static void msg3(id o, NSString *s, id a, id b, BOOL c) {
+    if (!o) return;
+    SEL sel = NSSelectorFromString(s);
+    if (![o respondsToSelector:sel]) return;
+    @try { ((void (*)(id, SEL, id, id, BOOL))objc_msgSend)(o, sel, a, b, c); } @catch (NSException *e) {}
 }
 static NSString *strv(id o, NSString *s) {
     @try { id v = msg0(o, s); return [v isKindOfClass:[NSString class]] ? v : nil; } @catch (NSException *e) { return nil; }
@@ -485,6 +493,53 @@ static LNDCConfigModel *configForHost(id host) {
     c = configFromObject(host);
     if (c) return c;
     return currentConfig();
+}
+
+// Loon 3.5.x 的正式保存链路：DataManager 会把内存模型同步进当前草稿、解析器、
+// 配置文件、iCloud 文档和 KVS 列表。单独调用 saveConfigPlayload 只更新模型里的
+// 行文本，绕开草稿与同步状态时，重启后会被旧配置覆盖。
+static id currentConfigParser(void) {
+    id parser = msg0(dataManager(), @"configParser");
+    if (!parser) return nil;
+    id configs = msg0(parser, @"configs");
+    return [configs isKindOfClass:[NSArray class]] ? parser : nil;
+}
+
+static NSMutableArray *configParserConfigs(void) {
+    id configs = msg0(currentConfigParser(), @"configs");
+    return [configs isKindOfClass:[NSMutableArray class]] ? configs : nil;
+}
+
+static BOOL nativeConfigSaveAvailable(void) {
+    id dm = dataManager();
+    return dm && currentConfigParser() && configParserConfigs() &&
+        [dm respondsToSelector:NSSelectorFromString(@"saveConfig:")];
+}
+
+static BOOL nativeSaveCurrentConfig(void) {
+    id dm = dataManager();
+    if (!dm || !currentConfigParser()) return NO;
+    SEL sel = NSSelectorFromString(@"saveConfig:");
+    if (![dm respondsToSelector:sel]) return NO;
+    @try {
+        // 传 NO 与 Loon 原生插件排序、启停、删除保持一致：写入后同步 iCloud 并刷新 KVS。
+        BOOL ok = ((BOOL (*)(id, SEL, BOOL))objc_msgSend)(dm, sel, NO);
+        LBL(@"原生保存%@", ok ? @"成功" : @"失败");
+        return ok;
+    } @catch (NSException *e) {
+        LBL(@"原生保存异常 %@", e);
+        return NO;
+    }
+}
+
+static BOOL saveConfigModelOnly(LNDCConfigModel *config) {
+    @try {
+        [config saveConfigPlayload];
+        return YES;
+    } @catch (NSException *e) {
+        LBL(@"保存异常 %@", e);
+        return NO;
+    }
 }
 
 static BOOL backupConfig(LNDCConfigModel *config) {
@@ -909,6 +964,87 @@ static BOOL rewriteSectionFromItems(NSString *path, NSString *kind, NSArray *ite
 
 static NSUInteger gSectionSyncGeneration;
 
+static id configPlayloadForItem(id item) {
+    if (!item) return nil;
+    id line = msg0(item, @"configPlayload");
+    if (line) return line;
+    id inner = toggleObject(item);
+    if (inner && inner != item) line = msg0(inner, @"configPlayload");
+    if (line) return line;
+    id plugin = pluginObject(item);
+    if (plugin && plugin != item) line = msg0(plugin, @"configPlayload");
+    return line;
+}
+
+static void assignItemsForKind(LNDCConfigModel *config, NSString *kind, NSArray *items) {
+    if (!config || !kind) return;
+    if ([kind isEqualToString:@"plugins"]) config.plugins = items;
+    else if ([kind isEqualToString:@"localRules"]) config.localRule = items;
+    else if ([kind isEqualToString:@"remoteRules"]) config.remoteRules = items;
+    else if ([kind isEqualToString:@"localNodes"]) config.proxys = items;
+    else if ([kind isEqualToString:@"remoteProxies"]) config.remoteProxys = items;
+}
+
+static BOOL removeConfigParserLines(NSArray *items) {
+    NSMutableArray *configs = configParserConfigs();
+    if (!configs) return NO;
+    BOOL removedAll = YES;
+    for (id item in items ?: @[]) {
+        id line = configPlayloadForItem(item);
+        if (!line) { removedAll = NO; continue; }
+        NSUInteger index = [configs indexOfObjectIdenticalTo:line];
+        if (index == NSNotFound) index = [configs indexOfObject:line];
+        if (index == NSNotFound) { removedAll = NO; continue; }
+        [configs removeObjectAtIndex:index];
+    }
+    return removedAll;
+}
+
+// 按模型顺序重排解析器里的配置行。只移动目标行，注释由 Loon 原生
+// moveLinePlayload:with:withComments: 一起搬运，避免手改 .lcf 绕过草稿状态。
+static BOOL reorderConfigParserLines(NSArray *items) {
+    id parser = currentConfigParser();
+    NSMutableArray *configs = configParserConfigs();
+    if (!parser || !configs) return NO;
+    if (![parser respondsToSelector:NSSelectorFromString(@"moveLinePlayload:with:withComments:")]) return NO;
+    NSMutableArray *lines = [NSMutableArray array];
+    for (id item in items ?: @[]) {
+        id line = configPlayloadForItem(item);
+        if (!line || [configs indexOfObjectIdenticalTo:line] == NSNotFound) return NO;
+        [lines addObject:line];
+    }
+    NSUInteger count = lines.count;
+    if (count < 2) return YES;
+    for (NSUInteger i = 0; i < count; i++) {
+        NSMutableArray<NSNumber *> *positions = [NSMutableArray arrayWithCapacity:count];
+        for (id line in lines) {
+            NSUInteger index = [configs indexOfObjectIdenticalTo:line];
+            if (index == NSNotFound) return NO;
+            [positions addObject:@(index)];
+        }
+        NSUInteger wantIndex = [positions[i] unsignedIntegerValue];
+        NSUInteger rank = 0;
+        for (NSUInteger j = 0; j < count; j++) {
+            if (j != i && [positions[j] unsignedIntegerValue] < wantIndex) rank++;
+        }
+        if (rank == i) continue;
+        id blocker = nil;
+        for (NSUInteger j = 0; j < count; j++) {
+            if (j == i) continue;
+            NSUInteger blockerRank = 0;
+            for (NSUInteger k = 0; k < count; k++) {
+                if (k != j && [positions[k] unsignedIntegerValue] < [positions[j] unsignedIntegerValue]) blockerRank++;
+            }
+            if (blockerRank == i) { blocker = lines[j]; break; }
+        }
+        if (!blocker) return NO;
+        NSUInteger blockerIndex = [configs indexOfObjectIdenticalTo:blocker];
+        if (wantIndex <= blockerIndex) return NO;
+        msg3(parser, @"moveLinePlayload:with:withComments:", lines[i], blocker, YES);
+    }
+    return YES;
+}
+
 static void dropStringKeys(id object, NSString *getter, NSString *setter, NSSet *urls) {
     if (!object || !urls.count) return;
     @try {
@@ -1027,9 +1163,9 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 @property (nonatomic, strong) NSTimer *selectScrollTimer;
 @property (nonatomic, strong) NSMutableArray *disabledSheetPans;
 @property (nonatomic, copy) void (^onClose)(void);
-- (void)commitChange;
-- (void)commitLight;
-- (void)commitLightForKinds:(NSArray *)kinds;
+- (BOOL)commitChange;
+- (BOOL)commitLight;
+- (BOOL)commitLightForKinds:(NSArray *)kinds;
 - (NSArray *)itemsForKind:(NSString *)kind config:(LNDCConfigModel *)config;
 - (NSArray *)allKindsForMode;
 - (void)syncConfigSectionsWithRemovals:(NSDictionary *)removals kinds:(NSArray *)kinds;
@@ -1935,18 +2071,22 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         if (next != items.count) return;
         target = merged;
     }
-    if ([kind isEqualToString:@"plugins"]) {
-        config.plugins = target;
-    } else if ([kind isEqualToString:@"localRules"]) {
-        config.localRule = target;
-    } else if ([kind isEqualToString:@"remoteRules"]) {
-        config.remoteRules = target;
-    } else if ([kind isEqualToString:@"localNodes"]) {
-        config.proxys = target;
-    } else if ([kind isEqualToString:@"remoteProxies"]) {
-        config.remoteProxys = target;
+    NSArray *old = [self itemsForKind:kind config:config];
+    BOOL native = nativeConfigSaveAvailable();
+    NSMutableArray *parserSnapshot = native ? [configParserConfigs() mutableCopy] : nil;
+    assignItemsForKind(config, kind, target);
+    if (native && !reorderConfigParserLines(target)) {
+        assignItemsForKind(config, kind, old);
+        [self showResult:@"保存失败：未找到配置行" ok:NO];
+        return;
     }
-    [self commitLightForKinds:@[kind]];
+    if (![self commitLightForKinds:@[kind]]) {
+        assignItemsForKind(config, kind, old);
+        if (parserSnapshot) msg1(currentConfigParser(), @"setConfigs:", parserSnapshot);
+        saveConfigModelOnly(config);
+        [self reloadData];
+        [self showResult:@"保存失败，顺序未保存" ok:NO];
+    }
 }
 
 #pragma mark 操作菜单
@@ -2030,18 +2170,30 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 }
 
 - (void)setSelectedEnabled:(BOOL)enable {
-    NSInteger changed = 0;
+    NSMutableArray *changedItems = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *oldStates = [NSMutableArray array];
     for (id item in [self.selected copy]) {
         if (![self batchItemCanToggle:item]) continue;
-        if (itemSetEnabled(item, enable)) changed++;
+        BOOL old = itemEnabled(item);
+        if (itemSetEnabled(item, enable)) {
+            [changedItems addObject:item];
+            [oldStates addObject:@(old)];
+        }
     }
-    if (!changed) {
+    if (!changedItems.count) {
         [self showToast:@"选中的项目不支持启用/禁用"];
         return;
     }
-    if (self.mode == LNBLModePlugins) [self commitLight];
-    else [self commitChange];
-    [self showToast:[NSString stringWithFormat:@"%@ %ld 项", enable ? @"已启用" : @"已禁用", (long)changed]];
+    BOOL saved = (self.mode == LNBLModePlugins) ? [self commitLight] : [self commitChange];
+    if (!saved) {
+        for (NSUInteger i = 0; i < changedItems.count; i++)
+            itemSetEnabled(changedItems[i], [oldStates[i] boolValue]);
+        saveConfigModelOnly(configForHost(self.host));
+        [self reloadData];
+        [self showResult:@"保存失败，改动未生效" ok:NO];
+        return;
+    }
+    [self showToast:[NSString stringWithFormat:@"%@ %ld 项", enable ? @"已启用" : @"已禁用", (long)changedItems.count]];
 }
 
 - (NSArray *)itemsForKind:(NSString *)kind config:(LNDCConfigModel *)config {
@@ -2092,39 +2244,34 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     });
 }
 
-- (void)commitChange {
+- (BOOL)commitChange {
     LNDCConfigModel *config = configForHost(self.host);
-    @try {
-        [config saveConfigPlayload];
-    } @catch (NSException *e) {
-        LBL(@"保存异常 %@", e);
-    }
+    BOOL native = nativeConfigSaveAvailable();
+    BOOL saved = native ? nativeSaveCurrentConfig() : saveConfigModelOnly(config);
+    if (!saved) return NO;
     // 启停只影响远程项的 enabled，没必要顺手重排本地段落。
     NSArray *kinds = (self.mode == LNBLModeRules) ? @[@"remoteRules"]
                     : (self.mode == LNBLModeNodes) ? @[@"remoteProxies"] : nil;
-    [self scheduleSectionSyncWithRemovals:nil kinds:kinds];
+    if (!native) [self scheduleSectionSyncWithRemovals:nil kinds:kinds];
     [self refreshRuleArchive];
     msgv(dataManager(), @"postChangeNoti");
     [self refreshHost];
     [self reloadData];
+    return YES;
 }
 
-- (void)commitLight { [self commitLightForKinds:nil]; }
+- (BOOL)commitLight { return [self commitLightForKinds:nil]; }
 
-- (void)commitLightForKinds:(NSArray *)kinds {
+- (BOOL)commitLightForKinds:(NSArray *)kinds {
     LNDCConfigModel *config = configForHost(self.host);
-    @try {
-        [config saveConfigPlayload];
-    } @catch (NSException *e) {
-        LBL(@"保存异常 %@", e);
-    }
-    if (self.mode == LNBLModePlugins) {
+    BOOL native = nativeConfigSaveAvailable();
+    BOOL saved = native ? nativeSaveCurrentConfig() : saveConfigModelOnly(config);
+    if (!saved) return NO;
+    if (!native && self.mode == LNBLModePlugins) {
         NSString *path = configFilePath(config);
         NSUInteger gen = ++gPluginOrderGeneration;
         reorderPluginSection(path, [config.plugins copy]);
-        // Loon 会在这一小段时间里自己再写一次盘。稍后按当时的模型重排一次，
-        // 覆盖它写回的旧顺序。这里必须重新取 config.plugins：用刚捕获的快照
-        // 会把期间发生的启用/禁用一并回退。
+        // 旧版 Loon 没有可用的解析器保存链路时，保留延迟重排兜底。
         __weak typeof(self) weakSelf = self;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
@@ -2145,11 +2292,12 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         }
     } else {
         // 规则/节点页靠 initData 从配置模型重建 section，单纯 reloadData 不够。
-        [self scheduleSectionSyncWithRemovals:nil kinds:kinds];
+        if (!native) [self scheduleSectionSyncWithRemovals:nil kinds:kinds];
         [self refreshRuleArchive];
         [self refreshHost];
     }
     [self reloadData];
+    return YES;
 }
 
 - (void)reloadHostListsOnly {
@@ -2208,6 +2356,7 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         return;
     }
     BOOL light = (self.mode == LNBLModePlugins);
+    BOOL native = nativeConfigSaveAvailable();
     NSArray *picked = [self.selected copy];
     NSArray *origPlugins = config.plugins ?: @[];
     NSArray *origLocal = config.localRule ?: @[];
@@ -2217,18 +2366,23 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     NSArray *newLocal = origLocal;
     NSArray *newRemote = origRemote;
     NSArray *pluginSurvivors = nil;
+    NSMutableArray *removedModelItems = [NSMutableArray array];
+    NSMutableArray *removedPlugins = [NSMutableArray array];
     NSMutableSet *removedPluginURLs = [NSMutableSet set];
     NSMutableDictionary *sectionRemovals = [NSMutableDictionary dictionary];
-    NSUInteger repairGen = light ? ++gPluginRepairGeneration : 0;
+    NSMutableArray *parserSnapshot = native ? [configParserConfigs() mutableCopy] : nil;
+    NSUInteger repairGen = (!native && light) ? ++gPluginRepairGeneration : 0;
     NSError *error = nil;
     @try {
-        LNRuleArchieveManager *mgr = (LNRuleArchieveManager *)ruleManager();
         if (self.mode == LNBLModePlugins) {
             for (id x in picked) {
                 id p = pluginObject(x);
                 NSString *url = pluginURLForObject(x);
                 if (url.length) [removedPluginURLs addObject:url];
-                if (p) [mgr deletePluginRules:p];
+                if (p) {
+                    [removedPlugins addObject:p];
+                    [removedModelItems addObject:p];
+                }
             }
             pluginSurvivors = arrayByRemovingPlugins(origPlugins, picked);
             config.plugins = pluginSurvivors;
@@ -2253,10 +2407,10 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
             // 页面包装对象和模型对象不一致的情况，避免多个同名节点被一起删除。
             config.proxys = arrayByRemovingKeys(arrayByRemovingPtrs(origProxys, local), @"localNodes", localKeys);
             config.remoteProxys = arrayByRemovingKeys(arrayByRemovingPtrs(origRemoteProxys, remote), @"remoteProxies", remoteKeys);
+            [removedModelItems addObjectsFromArray:local];
+            [removedModelItems addObjectsFromArray:remote];
             sectionRemovals[@"localNodes"] = localKeys;
             sectionRemovals[@"remoteProxies"] = remoteKeys;
-            // 上面的数组已经按稳定 key 完成删除。原生 deleteNode/deleteRemoteProxy
-            // 会再按旧位置修改同一数组，批量删除时会多删后续节点；这里只保留模型这一份事实来源。
             LBL(@"节点删除 local=%lu remote=%lu 剩余 local=%lu remote=%lu",
                 (unsigned long)local.count, (unsigned long)remote.count,
                 (unsigned long)config.proxys.count, (unsigned long)config.remoteProxys.count);
@@ -2287,26 +2441,39 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
             newRemote = arrayByRemovingKeys(arrayByRemovingPtrs(origRemote, remote), @"remoteRules", remoteKeys);
             config.localRule = newLocal;
             config.remoteRules = newRemote;
+            [removedModelItems addObjectsFromArray:local];
+            [removedModelItems addObjectsFromArray:remote];
             sectionRemovals[@"localRules"] = localKeys;
             sectionRemovals[@"remoteRules"] = remoteKeys;
-            // 数组已经是唯一事实来源；规则归档随后由 flagArchivedRules 重建。
-            // 再调用 deleteLocalRule/deleteRemoteRule 可能像节点接口一样按旧位置二次删除。
         }
-        [config saveConfigPlayload];
-        if (!light) msgv(dataManager(), @"postChangeNoti");
+
+        if (native) {
+            if (!removeConfigParserLines(removedModelItems)) {
+                error = [NSError errorWithDomain:@"LoonBatch" code:2
+                                        userInfo:@{NSLocalizedDescriptionKey: @"未找到要删除的配置行"}];
+            } else if (!nativeSaveCurrentConfig()) {
+                error = [NSError errorWithDomain:@"LoonBatch" code:3
+                                        userInfo:@{NSLocalizedDescriptionKey: @"保存配置失败"}];
+            }
+        } else {
+            [config saveConfigPlayload];
+            if (!light) msgv(dataManager(), @"postChangeNoti");
+        }
     } @catch (NSException *e) {
         error = [NSError errorWithDomain:@"LoonBatch" code:1 userInfo:@{NSLocalizedDescriptionKey: e.reason ?: e.name}];
         LBL(@"删除异常 %@", e);
     }
 
     if (error) {
-        // 保存失败时把内存模型恢复到删除前，失败项继续留在列表。
+        // 保存失败时把内存模型和解析器恢复到删除前，失败项继续留在列表。
         @try {
             config.plugins = origPlugins;
             config.localRule = origLocal;
             config.remoteRules = origRemote;
             config.proxys = origProxys;
             config.remoteProxys = origRemoteProxys;
+            if (native && parserSnapshot) msg1(currentConfigParser(), @"setConfigs:", parserSnapshot);
+            saveConfigModelOnly(config);
         } @catch (NSException *e) { LBL(@"回滚异常 %@", e); }
     }
 
@@ -2314,19 +2481,23 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     if (!error && light && pluginSurvivors) {
         config.plugins = pluginSurvivors;
         dropDeletedPluginCache(config, removedPluginURLs);
-        NSString *path = configFilePath(config);
-        NSInteger repaired = 0;
-        if (!repairPluginSection(path, removedPluginURLs, &repaired))
-            warning = @"已删除，但配置修复失败，请检查插件列表";
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
-            if (repairGen == gPluginRepairGeneration)
-                repairPluginSection(path, removedPluginURLs, NULL);
-        });
+        LNRuleArchieveManager *mgr = (LNRuleArchieveManager *)ruleManager();
+        for (id p in removedPlugins) [mgr deletePluginRules:p];
+        if (!native) {
+            NSString *path = configFilePath(config);
+            NSInteger repaired = 0;
+            if (!repairPluginSection(path, removedPluginURLs, &repaired))
+                warning = @"已删除，但配置修复失败，请检查插件列表";
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                if (repairGen == gPluginRepairGeneration)
+                    repairPluginSection(path, removedPluginURLs, NULL);
+            });
+        }
     }
     if (light) [self refreshPluginHostLight];
     else {
-        [self scheduleSectionSyncWithRemovals:sectionRemovals kinds:nil];
+        if (!native) [self scheduleSectionSyncWithRemovals:sectionRemovals kinds:nil];
         [self refreshRuleArchive];
         [self refreshHost];
     }
