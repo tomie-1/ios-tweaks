@@ -34,7 +34,7 @@ SHA512: 542d81a0dc46fe3e9f7c60305dca9d5b410afe95b6eedd123e5259ff0240aae5515128de
 
 Package: com.tomie.termkeys
 Name: TermKeys
-Version: 2.4.0
+Version: 2.4.1
 Architecture: iphoneos-arm
 Description: iGhostVT 的浮动键栏：Shift、Ctrl、NL、方向键与 F1–F12
 Maintainer: tomie
@@ -42,11 +42,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm/com.tomie.termkeys_iphoneos-arm.deb
-Size: 19284
-MD5sum: 6c25ebe16f756844c8e7e1381956d31a
-SHA1: 3687bcc1206456e7634241b10a8a0fd495f55193
-SHA256: aabc8bddb2b2fdb5636c606788982586505e027290622ed58301f4cd5a72bf97
-SHA512: 1cdaaedbec3a3d649073ffe9677590b5241d79304abd2ba1a2b0913974c63c398e0beda3371ef97b1b927a7120234001c74e70ac28bfc972804d3c119e231cab
+Size: 19778
+MD5sum: 95361ecf91a32905402fd6cd9a0e5872
+SHA1: 952f1518e0d9e20e80b5dc9db546cc3a91181d4b
+SHA256: 4ce84b2be1078bd3729ddc42cf9d4d5d6472985b7ba15447021f3acc0ae55c87
+SHA512: f854e5fcdcadac732a2fb1a66f30b4a347650d46eaea612e6a8207915c3850017420017b4f28c6fa8e55647bf948366d6e92b76d37c12c8d93bd8bbbff8023be
 
 Package: com.tomie.tftool
 Name: TFTool
@@ -116,7 +116,7 @@ SHA512: 2777df7fbd835288f8538a3e70c75eb92a627add754b2a8f18590a7784d7383d124ae0c8
 
 Package: com.tomie.termkeys
 Name: TermKeys
-Version: 2.4.0
+Version: 2.4.1
 Architecture: iphoneos-arm64
 Description: iGhostVT 的浮动键栏：Shift、Ctrl、NL、方向键与 F1–F12
 Maintainer: tomie
@@ -124,11 +124,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64/com.tomie.termkeys_iphoneos-arm64.deb
-Size: 19306
-MD5sum: 121a7ee9d118c0160746fb54f6f8f032
-SHA1: f49577b39f60c7e82e9292872fef30e5012c808c
-SHA256: 059fc5cfda76fccdf15c61d1f1b101a985a75d08fe8a037744b2ab6d45956eec
-SHA512: 361c91febc03fea4e731ad3101e9a842c214aceee06a7b925fa3d0a8d3172448ea065be8dce93781ea0e96402af14f47d6f9521cff7056fed78ce851b7138698
+Size: 19846
+MD5sum: 6599ec6764641a847e1be0dc62f2560c
+SHA1: 88e4de8289db2e690821f925ddad8bc8a012a8af
+SHA256: e90d57dd8c0df2f6b288aad929f12b45b3edc3d7e1e6c93b33e0400d87808555
+SHA512: 7cb69f777abc7a77982cf4eaa86c81629dd8b8178cb9b2478cad0f7ab6a8c02c522765668ac49025675db492c530d2930564a1f7238c2893db2a153bfa39240c
 
 Package: com.tomie.tftool
 Name: TFTool
@@ -198,7 +198,7 @@ SHA512: 1b39a9a3627ad9df034a103cd68c6f2077fe5f87db04a03b3c68ca1738a65bf92e815ae5
 
 Package: com.tomie.termkeys
 Name: TermKeys
-Version: 2.4.0
+Version: 2.4.1
 Architecture: iphoneos-arm64e
 Description: iGhostVT 的浮动键栏：Shift、Ctrl、NL、方向键与 F1–F12
 Maintainer: tomie
@@ -206,11 +206,11 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64e/com.tomie.termkeys_iphoneos-arm64e.deb
-Size: 19296
-MD5sum: 8bd1ce334fee173d009a90e1bb8fa785
-SHA1: aba1ca267b11cc12ac1dc98b83dc643fed33a6fd
-SHA256: da92ffb3fde11d03a789d17764778eb63fdbf7d7502d493a1c7ca0f4170c04fa
-SHA512: e1cd7837cebcc6c30888fc036ba7d7fa512d4771693e10e54a4c52a8d4127396744fe128d64a118011c17b1816e64e91cd731dcb512d31ed6ac30dc7db8dd9c8
+Size: 19780
+MD5sum: 8148458bb4c625394f5c50cb40e903eb
+SHA1: ef2139400c894c7926c1b2b684be6f1e76b3e331
+SHA256: 445f35841c180d002e7f3f1b27661f18b1b0d6513f5a3ee03cad721d9e78b797
+SHA512: 5c954090c22f4da8befdcb96ff6e5f7836d7d6008263725e5e0d4f1a67e3ba3b02296f58b43a45bb1b8faf62b4a63781e0464eb28bf649da4d972ed35642697a
 
 Package: com.tomie.tftool
 Name: TFTool
