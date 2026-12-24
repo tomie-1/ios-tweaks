@@ -102,11 +102,16 @@ static void msg1(id o, NSString *s, id arg) {
     if (![o respondsToSelector:sel]) return;
     @try { ((void (*)(id, SEL, id))objc_msgSend)(o, sel, arg); } @catch (NSException *e) {}
 }
-static void msg3(id o, NSString *s, id a, id b, BOOL c) {
-    if (!o) return;
+static BOOL msg3(id o, NSString *s, id a, id b, BOOL c) {
+    if (!o) return NO;
     SEL sel = NSSelectorFromString(s);
-    if (![o respondsToSelector:sel]) return;
-    @try { ((void (*)(id, SEL, id, id, BOOL))objc_msgSend)(o, sel, a, b, c); } @catch (NSException *e) {}
+    if (![o respondsToSelector:sel]) return NO;
+    @try {
+        ((void (*)(id, SEL, id, id, BOOL))objc_msgSend)(o, sel, a, b, c);
+        return YES;
+    } @catch (NSException *e) {
+        return NO;
+    }
 }
 static NSString *strv(id o, NSString *s) {
     @try { id v = msg0(o, s); return [v isKindOfClass:[NSString class]] ? v : nil; } @catch (NSException *e) { return nil; }
@@ -161,6 +166,25 @@ static NSArray *arrayByRemovingPtrs(NSArray *src, NSArray *remove) {
     NSMutableArray *out = [NSMutableArray array];
     for (id x in src ?: @[]) if (!ptrContains(remove, x)) [out addObject:x];
     return out;
+}
+
+// 按对象身份求差集，保留重复项的真实删除数量；不要用 isEqual:，规则/插件可能重写相等判断。
+static NSArray *removedItemsByIdentity(NSArray *before, NSArray *after) {
+    NSMapTable *remaining = [NSMapTable mapTableWithKeyOptions:
+        NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality
+        valueOptions:NSPointerFunctionsStrongMemory];
+    for (id x in after ?: @[]) {
+        NSNumber *count = [remaining objectForKey:x];
+        [remaining setObject:@(count.unsignedIntegerValue + 1) forKey:x];
+    }
+    NSMutableArray *removed = [NSMutableArray array];
+    for (id x in before ?: @[]) {
+        NSNumber *count = [remaining objectForKey:x];
+        NSUInteger n = count.unsignedIntegerValue;
+        if (n > 0) [remaining setObject:@(n - 1) forKey:x];
+        else [removed addObject:x];
+    }
+    return removed;
 }
 
 #pragma mark - 插件原生名称
@@ -510,19 +534,28 @@ static NSMutableArray *configParserConfigs(void) {
     return [configs isKindOfClass:[NSMutableArray class]] ? configs : nil;
 }
 
-static BOOL nativeConfigSaveAvailable(void) {
+static BOOL nativeConfigSaveAvailable(LNDCConfigModel *config) {
     id dm = dataManager();
-    return dm && currentConfigParser() && configParserConfigs() &&
+    return config && currentConfig() == config && dm && currentConfigParser() && configParserConfigs() &&
         [dm respondsToSelector:NSSelectorFromString(@"saveConfig:")];
 }
 
-static BOOL nativeSaveCurrentConfig(void) {
+static BOOL nativeSaveCurrentConfig(LNDCConfigModel *config) {
     id dm = dataManager();
-    if (!dm || !currentConfigParser()) return NO;
+    if (!config || currentConfig() != config || !dm || !currentConfigParser()) return NO;
     SEL sel = NSSelectorFromString(@"saveConfig:");
     if (![dm respondsToSelector:sel]) return NO;
+    Method method = class_getInstanceMethod([dm class], sel);
+    const char *types = method ? method_getTypeEncoding(method) : NULL;
+    if (!types) return NO;
     @try {
         // 传 NO 与 Loon 原生插件排序、启停、删除保持一致：写入后同步 iCloud 并刷新 KVS。
+        if (types[0] == 'v') {
+            ((void (*)(id, SEL, BOOL))objc_msgSend)(dm, sel, NO);
+            LBL(@"原生保存完成");
+            return YES;
+        }
+        if (types[0] != 'B' && types[0] != 'c') return NO;
         BOOL ok = ((BOOL (*)(id, SEL, BOOL))objc_msgSend)(dm, sel, NO);
         LBL(@"原生保存%@", ok ? @"成功" : @"失败");
         return ok;
@@ -533,6 +566,7 @@ static BOOL nativeSaveCurrentConfig(void) {
 }
 
 static BOOL saveConfigModelOnly(LNDCConfigModel *config) {
+    if (!config) return NO;
     @try {
         [config saveConfigPlayload];
         return YES;
@@ -630,30 +664,52 @@ static NSUInteger gPluginOrderGeneration;
 // （tag、img-url、policy）都不含逗号。
 static NSString *lineWithEnabled(NSString *line, BOOL enabled) {
     if (!line.length) return line;
+    BOOL hasCR = [line hasSuffix:@"\r"];
+    NSString *core = hasCR ? [line substringToIndex:line.length - 1] : line;
     NSString *want = enabled ? @"enabled=true" : @"enabled=false";
-    NSMutableArray<NSString *> *parts = [[line componentsSeparatedByString:@","] mutableCopy];
+    NSMutableArray<NSString *> *parts = [[core componentsSeparatedByString:@","] mutableCopy];
     BOOL replaced = NO;
     for (NSUInteger i = 0; i < parts.count; i++) {
         NSString *item = trimmed(parts[i]);
-        if (![item.lowercaseString hasPrefix:@"enabled="]) continue;
+        NSRange eq = [item rangeOfString:@"="];
+        if (eq.location == NSNotFound) continue;
+        NSString *key = trimmed([item substringToIndex:eq.location]).lowercaseString;
+        if (![key isEqualToString:@"enabled"]) continue;
         if (replaced) {
             // 同一行里重复写了两遍 enabled：只保留第一处。
             [parts removeObjectAtIndex:i];
             i--;
             continue;
         }
-        // 保留原来的前导空白，只替换参数本身。
-        NSString *lead = [parts[i] substringToIndex:parts[i].length - item.length];
-        parts[i] = [lead stringByAppendingString:want];
+        // 只保留前导空白；不能把尾随空格/\r算进 lead，否则会拼出 eenabled=true。
+        NSString *raw = parts[i];
+        NSUInteger leadLen = 0;
+        while (leadLen < raw.length) {
+            unichar c = [raw characterAtIndex:leadLen];
+            if (c != ' ' && c != '\t') break;
+            leadLen++;
+        }
+        parts[i] = [[raw substringToIndex:leadLen] stringByAppendingString:want];
         replaced = YES;
     }
     if (!replaced) {
-        // 行尾若有多余逗号，直接接上会得到 ",,"。
+        // 行尾若有多余逗号或空白，先清掉再接参数，避免生成 ",, enabled" 或 " , enabled"。
         while (parts.count && !trimmed(parts.lastObject).length) [parts removeLastObject];
+        if (parts.count) {
+            NSString *last = parts.lastObject;
+            NSUInteger end = last.length;
+            while (end > 0) {
+                unichar c = [last characterAtIndex:end - 1];
+                if (c != ' ' && c != '\t') break;
+                end--;
+            }
+            if (end < last.length) parts[parts.count - 1] = [last substringToIndex:end];
+        }
         // 与文件里其余行的写法一致：参数之间用 ", " 分隔。
         [parts addObject:[@" " stringByAppendingString:want]];
     }
-    return [parts componentsJoinedByString:@","];
+    NSString *out = [parts componentsJoinedByString:@","];
+    return hasCR ? [out stringByAppendingString:@"\r"] : out;
 }
 
 // saveConfigPlayload 不保证按内存数组写回插件顺序；按 config.plugins 重排 [Plugin] 段。
@@ -685,7 +741,6 @@ static BOOL reorderPluginSection(NSString *path, NSArray *plugins) {
         [bucket addObject:line];
     }
     NSMutableArray *body = [NSMutableArray array];
-    NSMutableSet *orderedURLs = [NSMutableSet set];
     for (id p in plugins ?: @[]) {
         NSString *url = pluginURLForObject(p);
         NSMutableArray *bucket = url.length ? byURL[url] : nil;
@@ -699,11 +754,6 @@ static BOOL reorderPluginSection(NSString *path, NSArray *plugins) {
         if (!line.length && url.length)
             line = [NSString stringWithFormat:@"%@, enabled=%@", url, itemEnabled(p) ? @"true" : @"false"];
         if (line.length) [body addObject:lineWithEnabled(line, itemEnabled(p))];
-        if (url.length) [orderedURLs addObject:url];
-    }
-    for (NSString *url in byURL) {
-        if ([orderedURLs containsObject:url]) continue;
-        [body addObjectsFromArray:byURL[url]];
     }
     [body addObjectsFromArray:other];
     NSArray *rebuilt = [lines subarrayWithRange:NSMakeRange(0, (NSUInteger)start)];
@@ -987,11 +1037,15 @@ static void assignItemsForKind(LNDCConfigModel *config, NSString *kind, NSArray 
 
 static BOOL removeConfigParserLines(NSArray *items) {
     NSMutableArray *configs = configParserConfigs();
-    if (!configs) return NO;
+    if (!configs || items.count == 0) return NO;
+    NSHashTable *seen = [NSHashTable hashTableWithOptions:
+        NSPointerFunctionsStrongMemory | NSPointerFunctionsOpaquePersonality];
     BOOL removedAll = YES;
-    for (id item in items ?: @[]) {
+    for (id item in items) {
         id line = configPlayloadForItem(item);
         if (!line) { removedAll = NO; continue; }
+        if ([seen containsObject:line]) continue;
+        [seen addObject:line];
         NSUInteger index = [configs indexOfObjectIdenticalTo:line];
         if (index == NSNotFound) index = [configs indexOfObject:line];
         if (index == NSNotFound) { removedAll = NO; continue; }
@@ -1000,47 +1054,85 @@ static BOOL removeConfigParserLines(NSArray *items) {
     return removedAll;
 }
 
+static BOOL restoreConfigParserConfigs(NSArray *snapshot) {
+    if (!snapshot) return NO;
+    NSMutableArray *configs = configParserConfigs();
+    if (configs) {
+        [configs setArray:snapshot];
+        return YES;
+    }
+    id parser = currentConfigParser();
+    if (parser && [parser respondsToSelector:NSSelectorFromString(@"setConfigs:")]) {
+        msg1(parser, @"setConfigs:", [snapshot mutableCopy]);
+        return YES;
+    }
+    return NO;
+}
+
 // 按模型顺序重排解析器里的配置行。只移动目标行，注释由 Loon 原生
 // moveLinePlayload:with:withComments: 一起搬运，避免手改 .lcf 绕过草稿状态。
+// 每次真正移动后才重新扫描一次 configs，避免大列表下反复全表扫描造成卡顿。
 static BOOL reorderConfigParserLines(NSArray *items) {
     id parser = currentConfigParser();
     NSMutableArray *configs = configParserConfigs();
     if (!parser || !configs) return NO;
     if (![parser respondsToSelector:NSSelectorFromString(@"moveLinePlayload:with:withComments:")]) return NO;
-    NSMutableArray *lines = [NSMutableArray array];
-    for (id item in items ?: @[]) {
+    NSArray *all = items ?: @[];
+    if (all.count < 2) return YES;
+    NSMutableArray *lines = [NSMutableArray arrayWithCapacity:all.count];
+    NSMapTable *slotByLine = [NSMapTable mapTableWithKeyOptions:
+        NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality
+        valueOptions:NSPointerFunctionsStrongMemory];
+    for (id item in all) {
         id line = configPlayloadForItem(item);
-        if (!line || [configs indexOfObjectIdenticalTo:line] == NSNotFound) return NO;
+        if (!line) return NO;
+        if ([slotByLine objectForKey:line]) return NO;
         [lines addObject:line];
+        [slotByLine setObject:@(lines.count - 1) forKey:line];
     }
     NSUInteger count = lines.count;
-    if (count < 2) return YES;
+    NSMutableArray<NSNumber *> *positions = [NSMutableArray arrayWithCapacity:count];
+    for (NSUInteger j = 0; j < count; j++) [positions addObject:@(NSNotFound)];
+    void (^scanPositions)(void) = ^{
+        for (NSUInteger j = 0; j < count; j++) positions[j] = @(NSNotFound);
+        [configs enumerateObjectsUsingBlock:^(id obj, NSUInteger idx, BOOL *stop) {
+            NSNumber *slot = [slotByLine objectForKey:obj];
+            if (slot) positions[slot.unsignedIntegerValue] = @(idx);
+        }];
+    };
+    scanPositions();
     for (NSUInteger i = 0; i < count; i++) {
-        NSMutableArray<NSNumber *> *positions = [NSMutableArray arrayWithCapacity:count];
-        for (id line in lines) {
-            NSUInteger index = [configs indexOfObjectIdenticalTo:line];
-            if (index == NSNotFound) return NO;
-            [positions addObject:@(index)];
-        }
         NSUInteger wantIndex = [positions[i] unsignedIntegerValue];
+        if (wantIndex == NSNotFound) return NO;
         NSUInteger rank = 0;
         for (NSUInteger j = 0; j < count; j++) {
-            if (j != i && [positions[j] unsignedIntegerValue] < wantIndex) rank++;
+            NSUInteger pos = [positions[j] unsignedIntegerValue];
+            if (pos == NSNotFound) return NO;
+            if (pos < wantIndex) rank++;
         }
         if (rank == i) continue;
+        // 前缀已排好，未处理项中配置位置最靠前的就是当前 rank=i 的 blocker。
         id blocker = nil;
-        for (NSUInteger j = 0; j < count; j++) {
+        NSUInteger blockerSlot = NSNotFound;
+        NSUInteger blockerIndex = NSNotFound;
+        for (NSUInteger j = i; j < count; j++) {
             if (j == i) continue;
-            NSUInteger blockerRank = 0;
-            for (NSUInteger k = 0; k < count; k++) {
-                if (k != j && [positions[k] unsignedIntegerValue] < [positions[j] unsignedIntegerValue]) blockerRank++;
-            }
-            if (blockerRank == i) { blocker = lines[j]; break; }
+            NSUInteger pos = [positions[j] unsignedIntegerValue];
+            if (pos < blockerIndex) { blockerIndex = pos; blocker = lines[j]; blockerSlot = j; }
         }
-        if (!blocker) return NO;
-        NSUInteger blockerIndex = [configs indexOfObjectIdenticalTo:blocker];
-        if (wantIndex <= blockerIndex) return NO;
-        msg3(parser, @"moveLinePlayload:with:withComments:", lines[i], blocker, YES);
+        if (!blocker || wantIndex <= blockerIndex) return NO;
+        if (!msg3(parser, @"moveLinePlayload:with:withComments:", lines[i], blocker, YES)) return NO;
+        scanPositions();
+        NSUInteger movedIndex = [positions[i] unsignedIntegerValue];
+        NSUInteger afterBlocker = [positions[blockerSlot] unsignedIntegerValue];
+        if (movedIndex == NSNotFound || afterBlocker == NSNotFound || movedIndex >= afterBlocker) return NO;
+    }
+    NSUInteger previous = NSNotFound;
+    for (NSUInteger j = 0; j < count; j++) {
+        NSUInteger idx = [positions[j] unsignedIntegerValue];
+        if (idx == NSNotFound) return NO;
+        if (previous != NSNotFound && idx <= previous) return NO;
+        previous = idx;
     }
     return YES;
 }
@@ -2072,17 +2164,18 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         target = merged;
     }
     NSArray *old = [self itemsForKind:kind config:config];
-    BOOL native = nativeConfigSaveAvailable();
+    BOOL native = nativeConfigSaveAvailable(config);
     NSMutableArray *parserSnapshot = native ? [configParserConfigs() mutableCopy] : nil;
     assignItemsForKind(config, kind, target);
     if (native && !reorderConfigParserLines(target)) {
         assignItemsForKind(config, kind, old);
+        if (parserSnapshot) restoreConfigParserConfigs(parserSnapshot);
         [self showResult:@"保存失败：未找到配置行" ok:NO];
         return;
     }
     if (![self commitLightForKinds:@[kind]]) {
         assignItemsForKind(config, kind, old);
-        if (parserSnapshot) msg1(currentConfigParser(), @"setConfigs:", parserSnapshot);
+        if (parserSnapshot) restoreConfigParserConfigs(parserSnapshot);
         saveConfigModelOnly(config);
         [self reloadData];
         [self showResult:@"保存失败，顺序未保存" ok:NO];
@@ -2246,8 +2339,8 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 
 - (BOOL)commitChange {
     LNDCConfigModel *config = configForHost(self.host);
-    BOOL native = nativeConfigSaveAvailable();
-    BOOL saved = native ? nativeSaveCurrentConfig() : saveConfigModelOnly(config);
+    BOOL native = nativeConfigSaveAvailable(config);
+    BOOL saved = native ? nativeSaveCurrentConfig(config) : saveConfigModelOnly(config);
     if (!saved) return NO;
     // 启停只影响远程项的 enabled，没必要顺手重排本地段落。
     NSArray *kinds = (self.mode == LNBLModeRules) ? @[@"remoteRules"]
@@ -2264,8 +2357,8 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 
 - (BOOL)commitLightForKinds:(NSArray *)kinds {
     LNDCConfigModel *config = configForHost(self.host);
-    BOOL native = nativeConfigSaveAvailable();
-    BOOL saved = native ? nativeSaveCurrentConfig() : saveConfigModelOnly(config);
+    BOOL native = nativeConfigSaveAvailable(config);
+    BOOL saved = native ? nativeSaveCurrentConfig(config) : saveConfigModelOnly(config);
     if (!saved) return NO;
     if (!native && self.mode == LNBLModePlugins) {
         NSString *path = configFilePath(config);
@@ -2356,7 +2449,7 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         return;
     }
     BOOL light = (self.mode == LNBLModePlugins);
-    BOOL native = nativeConfigSaveAvailable();
+    BOOL native = nativeConfigSaveAvailable(config);
     NSArray *picked = [self.selected copy];
     NSArray *origPlugins = config.plugins ?: @[];
     NSArray *origLocal = config.localRule ?: @[];
@@ -2376,15 +2469,18 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     @try {
         if (self.mode == LNBLModePlugins) {
             for (id x in picked) {
-                id p = pluginObject(x);
                 NSString *url = pluginURLForObject(x);
                 if (url.length) [removedPluginURLs addObject:url];
-                if (p) {
-                    [removedPlugins addObject:p];
-                    [removedModelItems addObject:p];
-                }
             }
             pluginSurvivors = arrayByRemovingPlugins(origPlugins, picked);
+            NSArray *removed = removedItemsByIdentity(origPlugins, pluginSurvivors);
+            for (id p in removed) {
+                id plugin = pluginObject(p) ?: p;
+                [removedPlugins addObject:plugin];
+                [removedModelItems addObject:p];
+                NSString *url = pluginURLForObject(p);
+                if (url.length) [removedPluginURLs addObject:url];
+            }
             config.plugins = pluginSurvivors;
         } else if (self.mode == LNBLModeNodes) {
             NSMutableArray *local = [NSMutableArray array];
@@ -2405,10 +2501,22 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
             }
             // 页面对象通常就是模型数组里的同一个指针，先精确移除；名称 key 只兜底
             // 页面包装对象和模型对象不一致的情况，避免多个同名节点被一起删除。
-            config.proxys = arrayByRemovingKeys(arrayByRemovingPtrs(origProxys, local), @"localNodes", localKeys);
-            config.remoteProxys = arrayByRemovingKeys(arrayByRemovingPtrs(origRemoteProxys, remote), @"remoteProxies", remoteKeys);
-            [removedModelItems addObjectsFromArray:local];
-            [removedModelItems addObjectsFromArray:remote];
+            NSArray *newProxys = arrayByRemovingKeys(arrayByRemovingPtrs(origProxys, local), @"localNodes", localKeys);
+            NSArray *newRemoteProxys = arrayByRemovingKeys(arrayByRemovingPtrs(origRemoteProxys, remote), @"remoteProxies", remoteKeys);
+            config.proxys = newProxys;
+            config.remoteProxys = newRemoteProxys;
+            NSArray *removedLocal = removedItemsByIdentity(origProxys, newProxys);
+            NSArray *removedRemote = removedItemsByIdentity(origRemoteProxys, newRemoteProxys);
+            for (id n in removedLocal) {
+                NSString *k = keyForItem(@"localNodes", n);
+                if (k.length) [localKeys addObject:k];
+            }
+            for (id n in removedRemote) {
+                NSString *k = keyForItem(@"remoteProxies", n);
+                if (k.length) [remoteKeys addObject:k];
+            }
+            [removedModelItems addObjectsFromArray:removedLocal];
+            [removedModelItems addObjectsFromArray:removedRemote];
             sectionRemovals[@"localNodes"] = localKeys;
             sectionRemovals[@"remoteProxies"] = remoteKeys;
             LBL(@"节点删除 local=%lu remote=%lu 剩余 local=%lu remote=%lu",
@@ -2441,23 +2549,35 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
             newRemote = arrayByRemovingKeys(arrayByRemovingPtrs(origRemote, remote), @"remoteRules", remoteKeys);
             config.localRule = newLocal;
             config.remoteRules = newRemote;
-            [removedModelItems addObjectsFromArray:local];
-            [removedModelItems addObjectsFromArray:remote];
+            NSArray *removedLocal = removedItemsByIdentity(origLocal, newLocal);
+            NSArray *removedRemote = removedItemsByIdentity(origRemote, newRemote);
+            for (id r in removedLocal) {
+                NSString *k = keyForItem(@"localRules", r);
+                if (k.length) [localKeys addObject:k];
+            }
+            for (id r in removedRemote) {
+                NSString *k = keyForItem(@"remoteRules", r);
+                if (k.length) [remoteKeys addObject:k];
+            }
+            [removedModelItems addObjectsFromArray:removedLocal];
+            [removedModelItems addObjectsFromArray:removedRemote];
             sectionRemovals[@"localRules"] = localKeys;
             sectionRemovals[@"remoteRules"] = remoteKeys;
         }
 
-        if (native) {
+        if (removedModelItems.count == 0) {
+            error = [NSError errorWithDomain:@"LoonBatch" code:2
+                                    userInfo:@{NSLocalizedDescriptionKey: @"未找到要删除的配置项"}];
+        } else if (native) {
             if (!removeConfigParserLines(removedModelItems)) {
                 error = [NSError errorWithDomain:@"LoonBatch" code:2
                                         userInfo:@{NSLocalizedDescriptionKey: @"未找到要删除的配置行"}];
-            } else if (!nativeSaveCurrentConfig()) {
+            } else if (!nativeSaveCurrentConfig(config)) {
                 error = [NSError errorWithDomain:@"LoonBatch" code:3
                                         userInfo:@{NSLocalizedDescriptionKey: @"保存配置失败"}];
             }
         } else {
             [config saveConfigPlayload];
-            if (!light) msgv(dataManager(), @"postChangeNoti");
         }
     } @catch (NSException *e) {
         error = [NSError errorWithDomain:@"LoonBatch" code:1 userInfo:@{NSLocalizedDescriptionKey: e.reason ?: e.name}];
@@ -2472,17 +2592,24 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
             config.remoteRules = origRemote;
             config.proxys = origProxys;
             config.remoteProxys = origRemoteProxys;
-            if (native && parserSnapshot) msg1(currentConfigParser(), @"setConfigs:", parserSnapshot);
+            if (native && parserSnapshot) restoreConfigParserConfigs(parserSnapshot);
             saveConfigModelOnly(config);
         } @catch (NSException *e) { LBL(@"回滚异常 %@", e); }
     }
+    if (!error && !light) msgv(dataManager(), @"postChangeNoti");
 
     NSString *warning = nil;
     if (!error && light && pluginSurvivors) {
         config.plugins = pluginSurvivors;
         dropDeletedPluginCache(config, removedPluginURLs);
         LNRuleArchieveManager *mgr = (LNRuleArchieveManager *)ruleManager();
-        for (id p in removedPlugins) [mgr deletePluginRules:p];
+        for (id p in removedPlugins) {
+            @try {
+                [mgr deletePluginRules:p];
+            } @catch (NSException *e) {
+                LBL(@"删除插件规则异常 %@", e);
+            }
+        }
         if (!native) {
             NSString *path = configFilePath(config);
             NSInteger repaired = 0;
