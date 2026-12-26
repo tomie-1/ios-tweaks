@@ -136,6 +136,7 @@ static UIControl *TKFindControl(UIView *view, NSString *accessibilityLabel) {
 
 enum {
     TKKeyJ = 28,
+    TKKeyEnter = 57,
     TKKeyTab = 63,
     TKKeyEnd = 68,
     TKKeyHome = 70,
@@ -421,7 +422,7 @@ static BOOL TKTerminalKeyForTypedCharacter(unichar ch,
         case ' ': *key = 62; return YES;
         case '\t': *key = 63; return YES;
         case '\n':
-        case '\r': *key = 57; return YES;
+        case '\r': *key = TKKeyEnter; return YES;
         default: return NO;
     }
 }
@@ -430,17 +431,20 @@ typedef void (*TKInsertTextFn)(id, SEL, NSString *);
 static TKInsertTextFn TKOriginalInsertText;
 
 static void TKInsertTextReplacement(id self, SEL command, NSString *text) {
-    // 只接管 Ctrl 生效时的单个字符输入；粘贴、联想文本和输入法预编辑
-    // 保持原路径。Shift 单独使用时仍由系统键盘自己处理。
-    if (!TKInsertingSyntheticText && text.length == 1 &&
-        [[TKModifierController sharedForKind:TKModifierKindCtrl] isActive]) {
-        uint8_t key = 0;
-        uint32_t extraModifiers = 0;
-        if (TKTerminalKeyForTypedCharacter([text characterAtIndex:0], &key, &extraModifiers)) {
-            uint32_t modifiers = TKConsumeModifiers() | extraModifiers;
-            if (TKSendNativeKeyToResponder((UIResponder *)self, key, modifiers)) {
-                TKDiag(@"typed key=%u mods=%u", key, modifiers);
-                return;
+    // Shift 单独生效时只接管回车，普通字符仍由输入法处理。
+    if (!TKInsertingSyntheticText && text.length == 1) {
+        unichar ch = [text characterAtIndex:0];
+        BOOL shiftEnter = (ch == '\n' || ch == '\r') &&
+            [[TKModifierController sharedForKind:TKModifierKindShift] isActive];
+        if (shiftEnter || [[TKModifierController sharedForKind:TKModifierKindCtrl] isActive]) {
+            uint8_t key = 0;
+            uint32_t extraModifiers = 0;
+            if (TKTerminalKeyForTypedCharacter(ch, &key, &extraModifiers)) {
+                uint32_t modifiers = TKConsumeModifiers() | extraModifiers;
+                BOOL sent = TKSendNativeKeyToResponder((UIResponder *)self, key, modifiers);
+                TKDiag(@"typed key=%u mods=%u sent=%d", key, modifiers, sent);
+                // 组合键发送失败时，不回落到可能直接提交消息的普通回车。
+                if (sent || shiftEnter) return;
             }
         }
     }
