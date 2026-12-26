@@ -6,9 +6,7 @@
 //  （取不到入口时退回 xterm 序列）。插件由 TrollFools 或 MobileSubstrate
 //  注入宿主进程。
 //
-//  键栏是浮层：两行，贴在键盘上方，不并入宿主的 inputAccessoryView。
-//  附件栏一旦变高，键盘总高度随之变化，而 iOS 15 的键盘避让会把整窗内容
-//  上顶，终端首行被推到状态栏下面。浮层不改键盘高度，根视图的底部安全区覆盖到键栏上沿。
+//  三行共用 inputAccessoryView，由系统统一报告占用高度。
 //
 //  宿主自带的附件栏保持原样，只在其上挂一个手势，让 Shift/Ctrl 也能修饰它
 //  自己的按键（见「让修饰键也能修饰 App 自带栏的按键」）。
@@ -100,27 +98,6 @@ static UIResponder *TKFindFirstResponder(UIView *view) {
         }
     }
     return nil;
-}
-
-static BOOL TKIsKeyboardWindow(UIWindow *window) {
-    NSString *name = NSStringFromClass(window.class);
-    return [name containsString:@"Keyboard"] || [name containsString:@"TextEffects"];
-}
-
-static UIWindow *TKHostWindow(void) {
-    UIWindow *firstVisible = nil;
-    for (UIWindow *window in UIApplication.sharedApplication.windows) {
-        if (TKIsKeyboardWindow(window)) {
-            continue;
-        }
-        if (window.isKeyWindow && window.rootViewController) {
-            return window;
-        }
-        if (!firstVisible && !window.hidden && window.rootViewController) {
-            firstVisible = window;
-        }
-    }
-    return firstVisible;
 }
 
 static UIResponder *TKCurrentInput(void) {
@@ -525,8 +502,7 @@ static void TKSendNewline(void) {
     if (TKTryNativeKey(TKKeyJ, TKModifierCtrl)) {
         return;
     }
-    UIWindow *window = TKHostWindow();
-    UIControl *control = window ? TKFindControl((UIView *)window, @"Control") : nil;
+    UIControl *control = TKFindControl([TKCurrentInput() inputAccessoryView], @"Control");
     if (control && control.isEnabled) {
         [control sendActionsForControlEvents:UIControlEventTouchUpInside];
         TKInsertText(@"j");
@@ -1023,14 +999,53 @@ static void TKInstallModifierPassthrough(UIView *accessory) {
 typedef UIView *(*TKInputAccessoryGetter)(id, SEL);
 static TKInputAccessoryGetter TKOriginalInputAccessoryGetter;
 
-static UIView *TKInputAccessoryViewPassthrough(id self, SEL command) {
-    UIView *original = TKOriginalInputAccessoryGetter
-        ? TKOriginalInputAccessoryGetter(self, command)
-        : nil;
-    // 原样返回，只顺手挂上修饰键手势。不改返回值是刻意的：栏的高度、布局
-    // 与官方版完全一致，键盘总高度才不会被插件改变。
-    TKInstallModifierPassthrough(original);
-    return original;
+@interface TKAccessoryView : UIView
+@property(nonatomic, strong) UIView *nativeBar;
+@property(nonatomic, strong) TKBarView *bar;
+@property(nonatomic) CGFloat nativeHeight;
+@end
+
+@implementation TKAccessoryView
+- (CGSize)intrinsicContentSize {
+    return CGSizeMake(UIViewNoIntrinsicMetric, TKBarHeight + self.nativeHeight);
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    CGFloat width = CGRectGetWidth(self.bounds);
+    self.bar.frame = CGRectMake(0, 0, width, TKBarHeight);
+    self.nativeBar.frame = CGRectMake(0, TKBarHeight, width, MAX(0, CGRectGetHeight(self.bounds) - TKBarHeight));
+}
+@end
+
+static char TKAccessoryKey;
+static UIView *TKInputAccessoryViewReplacement(id self, SEL command) {
+    UIView *original = TKOriginalInputAccessoryGetter(self, command);
+    if (!original || [original isKindOfClass:TKAccessoryView.class]) return original;
+
+    TKAccessoryView *accessory = objc_getAssociatedObject(self, &TKAccessoryKey);
+    if (!accessory) {
+        accessory = [[TKAccessoryView alloc] initWithFrame:CGRectZero];
+        accessory.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        accessory.bar = [[TKBarView alloc] initWithFrame:CGRectZero];
+        [accessory addSubview:accessory.bar];
+        objc_setAssociatedObject(self, &TKAccessoryKey, accessory, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (accessory.nativeBar != original) {
+        [accessory.nativeBar removeFromSuperview];
+        TKInstallModifierPassthrough(original);
+        accessory.nativeBar = original;
+        CGFloat height = original.intrinsicContentSize.height;
+        if (height <= 0) height = CGRectGetHeight(original.bounds);
+        accessory.nativeHeight = height > 0 ? height : 52.0;
+        original.translatesAutoresizingMaskIntoConstraints = YES;
+        [accessory addSubview:original];
+        [accessory invalidateIntrinsicContentSize];
+        accessory.frame = CGRectMake(0, 0, UIScreen.mainScreen.bounds.size.width,
+                                     accessory.intrinsicContentSize.height);
+        [accessory setNeedsLayout];
+    }
+    return accessory;
 }
 
 static BOOL TKInstallIGhostHooks(void) {
@@ -1045,154 +1060,23 @@ static BOOL TKInstallIGhostHooks(void) {
         return NO;
     }
     TKOriginalInputAccessoryGetter = (TKInputAccessoryGetter)method_getImplementation(accessoryMethod);
-    method_setImplementation(accessoryMethod, (IMP)TKInputAccessoryViewPassthrough);
+    if (!class_addMethod(terminalClass, @selector(inputAccessoryView), (IMP)TKInputAccessoryViewReplacement,
+                         method_getTypeEncoding(accessoryMethod))) {
+        method_setImplementation(accessoryMethod, (IMP)TKInputAccessoryViewReplacement);
+    }
     Method insertMethod = class_getInstanceMethod(terminalClass, @selector(insertText:));
     if (insertMethod) {
         TKOriginalInsertText = (TKInsertTextFn)method_getImplementation(insertMethod);
-        method_setImplementation(insertMethod, (IMP)TKInsertTextReplacement);
+        if (!class_addMethod(terminalClass, @selector(insertText:), (IMP)TKInsertTextReplacement,
+                             method_getTypeEncoding(insertMethod))) {
+            method_setImplementation(insertMethod, (IMP)TKInsertTextReplacement);
+        }
     } else {
         TKDiag(@"hook: insertText missing");
     }
     TKDiag(@"hook installed on %@ insertText=%d", NSStringFromClass(terminalClass), insertMethod != NULL);
     return YES;
 }
-
-#pragma mark - 键栏控制
-
-@interface TKKeyboardBarController : NSObject
-@property(nonatomic, strong) TKBarView *bar;
-@property(nonatomic, weak) UIWindow *hostWindow;
-/// 上一次写入安全区的根控制器。换根时基线要重新取，否则新根永远拿不到
-/// 键栏高度。
-@property(nonatomic, weak) UIViewController *reservedController;
-/// 该根控制器原有的底部安全区，写入时作为基准加在键栏高度之前。
-@property(nonatomic, assign) CGFloat baselineBottomInset;
-/// 当前已经写进去的高度，用于避免重复写入。
-@property(nonatomic, assign) CGFloat reservedHeight;
-@end
-
-@implementation TKKeyboardBarController
-
-+ (instancetype)shared {
-    static TKKeyboardBarController *controller;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        controller = [[TKKeyboardBarController alloc] init];
-    });
-    return controller;
-}
-
-- (instancetype)init {
-    self = [super init];
-    if (!self) {
-        return nil;
-    }
-    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-    for (NSString *name in @[UIKeyboardWillChangeFrameNotification, UIKeyboardDidChangeFrameNotification]) {
-        [center addObserver:self selector:@selector(keyboardWillChangeFrame:) name:name object:nil];
-    }
-    [center addObserver:self selector:@selector(keyboardWillHide:) name:UIKeyboardWillHideNotification object:nil];
-    return self;
-}
-
-// 判断键盘是否真的在屏幕上。UIKit 收起键盘时不会缩小 frame，只是把整块挪
-// 到屏幕下方，所以单看高度会误判成「还在」。这里量的是它与窗口的实际
-// 交集：收起时为 0；硬件键盘只弹附件栏时不到 100pt，也不算软件键盘。
-- (BOOL)keyboardIsOnScreenInWindow:(UIWindow *)window frame:(CGRect)frame {
-    if (CGRectIsEmpty(frame)) {
-        return NO;
-    }
-    CGRect inWindow = [window convertRect:frame fromWindow:nil];
-    return CGRectIntersection(inWindow, window.bounds).size.height > 100.0;
-}
-
-// 安全区从窗口底部算起。只加键栏高度会落在软件键盘内部。
-- (void)updateReservationForWindow:(UIWindow *)window keyboardTop:(CGFloat)keyboardTop visible:(BOOL)visible {
-    UIViewController *root = window.rootViewController;
-    if (self.reservedController && self.reservedController != root && self.reservedHeight > 0) {
-        UIEdgeInsets previous = self.reservedController.additionalSafeAreaInsets;
-        previous.bottom = self.baselineBottomInset;
-        self.reservedController.additionalSafeAreaInsets = previous;
-        self.reservedController = nil;
-    }
-    if (!root) {
-        return;
-    }
-    CGFloat covered = CGRectGetMaxY(window.bounds) - keyboardTop + TKBarHeight;
-    CGFloat safe = window.safeAreaInsets.bottom;
-    CGFloat wanted = visible ? MAX(0, covered - safe) : 0;
-    BOOL newRoot = self.reservedController != root;
-    if (!newRoot && fabs(self.reservedHeight - wanted) < 0.5) {
-        return;
-    }
-    if (newRoot || self.reservedHeight == 0) {
-        // 新根的当前底部安全区就是基线。
-        self.reservedController = root;
-        self.baselineBottomInset = root.additionalSafeAreaInsets.bottom;
-    }
-    self.reservedHeight = wanted;
-    UIEdgeInsets insets = root.additionalSafeAreaInsets;
-    insets.bottom = self.baselineBottomInset + wanted;
-    root.additionalSafeAreaInsets = insets;
-    TKDiag(@"reserve %.1f (base %.1f)", wanted, self.baselineBottomInset);
-}
-
-- (void)keyboardWillChangeFrame:(NSNotification *)notification {
-    CGRect endFrame = [notification.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
-    NSTimeInterval duration =
-        [notification.userInfo[UIKeyboardAnimationDurationUserInfoKey] doubleValue];
-    UIViewAnimationCurve curve =
-        (UIViewAnimationCurve)[notification.userInfo[UIKeyboardAnimationCurveUserInfoKey] integerValue];
-
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UIWindow *window = TKHostWindow();
-        if (!window) {
-            return;
-        }
-        if (CGRectIsEmpty(endFrame)) {
-            // 收起键盘时也可能报空 frame。这里按「键盘不在」处理，否则键栏
-            // 会留在屏幕上、安全区也不归位。
-            self.bar.hidden = YES;
-            [self updateReservationForWindow:window keyboardTop:0 visible:NO];
-            return;
-        }
-        if (!self.bar || self.hostWindow != window) {
-            [self.bar removeFromSuperview];
-            self.bar = [[TKBarView alloc] initWithFrame:CGRectZero];
-            [window addSubview:self.bar];
-            self.hostWindow = window;
-        }
-
-        // 键盘 frame 已包含宿主自带的附件栏，所以键栏直接叠在它上沿。
-        CGRect keyboardInWindow = [window convertRect:endFrame fromWindow:nil];
-        CGFloat keyboardTop = CGRectGetMinY(keyboardInWindow);
-        BOOL visible = [self keyboardIsOnScreenInWindow:window frame:endFrame];
-        self.bar.hidden = !visible;
-        [UIView animateWithDuration:(duration > 0 ? duration : 0.22)
-                              delay:0
-                            options:(UIViewAnimationOptions)(curve << 16)
-                         animations:^{
-                             [self updateReservationForWindow:window keyboardTop:keyboardTop visible:visible];
-                             [window.rootViewController.view layoutIfNeeded];
-                             self.bar.frame = CGRectMake(0, keyboardTop - TKBarHeight,
-                                                         CGRectGetWidth(window.bounds), TKBarHeight);
-                         }
-                         completion:nil];
-        [window bringSubviewToFront:self.bar];
-    });
-}
-
-- (void)keyboardWillHide:(NSNotification *)notification {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        self.bar.hidden = YES;
-        UIWindow *window = TKHostWindow();
-        if (window) {
-            [self updateReservationForWindow:window keyboardTop:0 visible:NO];
-        }
-    });
-}
-
-@end
 
 #pragma mark - 入口
 
@@ -1206,9 +1090,6 @@ static void TermKeysInit(void) {
         }
         TKDiag(@"init %@ terminal=%@ sendKey=%p", bundleID, NSStringFromClass(TKTerminalClass()),
                (void *)TKSwiftSendKeyFunction());
-        // iGhostVT 自带附件栏：保留它，只挂修饰键手势。键栏仍由下面的
-        // 统一逻辑负责浮在键盘上。
         TKInstallIGhostHooks();
-        (void)[TKKeyboardBarController shared];
     });
 }
