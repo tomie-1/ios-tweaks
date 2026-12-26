@@ -723,6 +723,7 @@ static const CGFloat kTFAppTextLimit = kTFAppBadgeRight + kTFAppBadgeW + 8.0;
 @property (nonatomic, strong) NSArray *sections;      // @[@{title,apps}]
 @property (nonatomic, strong) NSMutableArray *picked;
 @property (nonatomic, strong) UIBarButtonItem *goButton;
+@property (nonatomic) BOOL running;
 @property (nonatomic, strong) UIBarButtonItem *selAllItem;
 @property (nonatomic, copy) void (^onClose)(void);
 @property (nonatomic, assign) BOOL dragSelecting;
@@ -1174,11 +1175,11 @@ static const CGFloat kTFAppTextLimit = kTFAppBadgeRight + kTFAppBadgeW + 8.0;
 
 - (void)updateGo {
     NSArray *all = [self allApps];
-    self.goButton.title = @"停止测试";
+    self.goButton.title = self.running ? @"处理中…" : @"停止测试";
     BOOL allSelected = all.count && self.picked.count == all.count;
     self.selAllItem.title = allSelected ? @"全不选" : @"全选";
-    self.selAllItem.enabled = all.count > 0;
-    self.goButton.enabled = self.picked.count > 0;
+    self.selAllItem.enabled = !self.running && all.count > 0;
+    self.goButton.enabled = !self.running && self.picked.count > 0;
     UILabel *l = (UILabel *)self.countItem.customView;
     if ([l isKindOfClass:[UILabel class]]) {
         l.text = [NSString stringWithFormat:@"已选 %lu 个", (unsigned long)self.picked.count];
@@ -1236,6 +1237,7 @@ static const CGFloat kTFAppTextLimit = kTFAppBadgeRight + kTFAppBadgeW + 8.0;
 }
 
 - (void)go {
+    if (self.running) return;
     NSArray *targets = [self.picked copy];
     if (!targets.count) return;
     NSUInteger total = [[self allApps] count];
@@ -1267,98 +1269,58 @@ static const CGFloat kTFAppTextLimit = kTFAppBadgeRight + kTFAppBadgeW + 8.0;
 }
 
 - (void)runFor:(NSArray *)targets {
-    NSArray *targetList = [targets copy];
-    NSMutableSet *completedKeys = [NSMutableSet set];
-    NSMutableSet *leftKeys = [NSMutableSet set];
+    if (self.running || !targets.count) return;
+    self.running = YES;
+    self.navigationController.modalInPresentation = YES;
+    self.navigationItem.leftBarButtonItem.enabled = NO;
+    self.navigationItem.rightBarButtonItem.enabled = NO;
+    self.selAllItem.enabled = NO;
+    self.table.userInteractionEnabled = NO;
+    [self updateGo];
+
+    // 按请求序号计数。同一 bundle 的两条记录也各有一次完成机会。
+    NSMutableIndexSet *settled = [NSMutableIndexSet indexSet];
+    __block NSUInteger callbacks = 0, failed = 0;
     __block BOOL finished = NO;
-    dispatch_group_t group = dispatch_group_create();
-
-    self.goButton.enabled = NO;
-    self.goButton.title = @"处理中…";
-    LOG(@"[run] 开始处理 %lu 个 | list=%p sc=%p mgr=%p", (unsigned long)targetList.count,
-        tftoolNewestList(), tftoolSessionContext(), tftoolInviteManager());
-
-    void (^leaveOnce)(id, BOOL) = ^(id app, BOOL success) {
-        NSString *key = tftoolAppPickKey(app);
-        BOOL first = NO;
-        @synchronized (leftKeys) {
-            if (![leftKeys containsObject:key]) {
-                [leftKeys addObject:key];
-                if (success) [completedKeys addObject:key];
-                first = YES;
-            }
-        }
-        if (first) dispatch_group_leave(group);
-    };
-
     void (^finish)(void) = ^{
-        void (^work)(void) = ^{
-            if (finished) return;
-            finished = YES;
-
-            NSSet *doneKeys = nil;
-            @synchronized (leftKeys) { doneKeys = [completedKeys copy]; }
-            NSMutableArray *removed = [NSMutableArray array];
-            for (id app in targetList) {
-                if ([doneKeys containsObject:tftoolAppPickKey(app)]) [removed addObject:app];
-            }
-            NSUInteger failed = targetList.count - removed.count;
-            LOG(@"[run] 结束成功=%lu 未完成/失败=%lu", (unsigned long)removed.count, (unsigned long)failed);
-
-            NSMutableArray *left = [NSMutableArray array];
-            for (NSDictionary *sec in self.sections) {
-                NSMutableArray *apps = [sec[@"apps"] mutableCopy];
-                [apps removeObjectsInArray:removed];
-                [left addObject:@{@"title": sec[@"title"] ?: @"", @"apps": apps}];
-            }
-            self.sections = left;
-            [self.picked removeAllObjects];
-            [self.table reloadData];
-            [self updateGo];
-
-            __weak TFListVC *weakSelf = self;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                TFListVC *vc = weakSelf;
-                if (!vc) return;
-                [vc reload];
-                if (!vc.view.window) return;
-                NSString *msg = failed
-                    ? [NSString stringWithFormat:@"成功 %lu 个，失败或未完成 %lu 个。",
-                                                 (unsigned long)removed.count, (unsigned long)failed]
-                    : [NSString stringWithFormat:@"已停止 %lu 个 App 的测试。", (unsigned long)removed.count];
-                UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"批量停止测试"
-                    message:msg preferredStyle:UIAlertControllerStyleAlert];
-                [ac addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
-                [vc presentViewController:ac animated:YES completion:nil];
-            });
-        };
-        if ([NSThread isMainThread]) work();
-        else dispatch_async(dispatch_get_main_queue(), work);
+        if (finished) return;
+        finished = YES;
+        self.running = NO;
+        self.navigationController.modalInPresentation = NO;
+        self.navigationItem.leftBarButtonItem.enabled = YES;
+        self.navigationItem.rightBarButtonItem.enabled = YES;
+        self.table.userInteractionEnabled = YES;
+        [self.picked removeAllObjects];
+        [self reload];
+        if (!self.view.window) return;
+        NSString *msg = [NSString stringWithFormat:
+            @"收到回调 %lu 个，结果待确认 %lu 个，未能发起 %lu 个。请以刷新后的 TestFlight 列表为准。",
+            (unsigned long)callbacks, (unsigned long)(targets.count - callbacks - failed),
+            (unsigned long)failed];
+        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"批量停止测试"
+            message:msg preferredStyle:UIAlertControllerStyleAlert];
+        [ac addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+        [self presentViewController:ac animated:YES completion:nil];
     };
 
-    for (id app in targetList) {
-        NSString *name = strOf(app, @"name"), *how = nil;
-        LOG(@"[run] → %@ | %@", name, strOf(app, @"bundleID"));
-        dispatch_group_enter(group);
+    [targets enumerateObjectsUsingBlock:^(id app, NSUInteger index, BOOL *stop) {
+        NSString *how = nil;
         BOOL started = tftoolStopOne(app, ^{
-            LOG(@"[run] cb %@(%@)", name, how ?: @"?");
-            leaveOnce(app, YES);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (finished || [settled containsIndex:index]) return;
+                [settled addIndex:index];
+                callbacks++;
+                if (settled.count == targets.count) finish();
+            });
         }, &how);
-        if (!started) {
-            LOG(@"[run] 启动失败 %@", name);
-            leaveOnce(app, NO);
-        } else if ([how hasSuffix:@"plain"]) {
-            leaveOnce(app, YES);
+        if (!started || [how hasSuffix:@"plain"]) {
+            if (!started) failed++;
+            [settled addIndex:index];
         }
-    }
-
-    dispatch_group_notify(group, dispatch_get_main_queue(), finish);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (!finished) {
-            LOG(@"[run] 超时，保留未完成项");
-            finish();
-        }
-    });
+    }];
+    if (settled.count == targets.count) finish();
+    else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC),
+                        dispatch_get_main_queue(), finish);
 }
 
 @end
