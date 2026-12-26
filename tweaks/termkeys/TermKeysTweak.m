@@ -8,9 +8,7 @@
 //
 //  键栏是浮层：两行，贴在键盘上方，不并入宿主的 inputAccessoryView。
 //  附件栏一旦变高，键盘总高度随之变化，而 iOS 15 的键盘避让会把整窗内容
-//  上顶，终端首行被推到状态栏下面。浮层不改键盘高度；终端需要让出的空间由
-//  根视图的 additionalSafeAreaInsets 声明，只在键盘事件里设一次，不在任何
-//  布局回调里改 frame。
+//  上顶，终端首行被推到状态栏下面。浮层不改键盘高度，根视图的底部安全区覆盖到键栏上沿。
 //
 //  宿主自带的附件栏保持原样，只在其上挂一个手势，让 Shift/Ctrl 也能修饰它
 //  自己的按键（见「让修饰键也能修饰 App 自带栏的按键」）。
@@ -36,10 +34,8 @@ static const CGFloat TKRowGap = 4.0;
 static const CGFloat TKBarPadding = 4.0;
 // 两行固定：上面 F1–F12，下面 Shift/Ctrl/NL/方向键。高度不随状态变化。
 static const CGFloat TKBarHeight = TKRowHeight * 2 + TKRowGap + TKBarPadding * 2;
-static const CGFloat TKButtonSize = 34.0;
-// 间距取 5：下排同时放了两个 56pt 修饰键（Shift、Ctrl）。按 7pt 间距算，
-// 整排宽度会超过 320pt 窄屏的可视宽度，5pt 让下排在 320pt 上也能完整排下。
-static const CGFloat TKButtonSpacing = 5.0;
+static const CGFloat TKButtonSize = 36.0;
+static const CGFloat TKButtonSpacing = 8.0;
 
 #pragma mark - 诊断日志
 
@@ -541,13 +537,9 @@ static void TKSendNewline(void) {
 
 #pragma mark - 按键外观
 
-// 键栏的尺寸规则：按钮一律等宽等高，图标一律落在同样大小的正方形里。
-// 这两条必须成对成立——按钮宽度不一致，整排圆圈起点就错位；只统一字号
-// 而不统一墨迹尺寸，粗的符号看着比细的大一圈。
-static const CGFloat TKKeyWidth = 40.0;
-static const CGFloat TKGlyphSize = 15.0;
+static const CGFloat TKGlyphSize = 14.0;
 
-// Shift、Ctrl 用文字键面，五个字符在 TKKeyWidth 里排不下，单独放宽。
+// Shift、Ctrl 用文字键面，五个字符在 TKButtonSize 里排不下，单独放宽。
 static const CGFloat TKModifierKeyWidth = 56.0;
 
 // SF Symbol 各自带有不同的边界框：`arrow.up` 窄而高，`arrow.left` 宽而扁。
@@ -747,25 +739,12 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
         return nil;
     }
 
-    self.backgroundColor = UIColor.clearColor;
-    self.layer.cornerRadius = 14.0;
-    self.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
-    self.layer.shadowColor = UIColor.blackColor.CGColor;
-    self.layer.shadowOpacity = 0.18;
-    self.layer.shadowRadius = 8.0;
-    self.layer.shadowOffset = CGSizeMake(0, -2);
+    self.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *traits) {
+        return [UIColor colorWithWhite:traits.userInterfaceStyle == UIUserInterfaceStyleDark ? 0.12 : 0.96
+                                 alpha:1.0];
+    }];
 
-    UIVisualEffectView *backdrop = [[UIVisualEffectView alloc]
-        initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterial]];
-    backdrop.translatesAutoresizingMaskIntoConstraints = NO;
-    backdrop.layer.cornerRadius = 14.0;
-    backdrop.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
-    backdrop.clipsToBounds = YES;
-    [self addSubview:backdrop];
-
-    // 下面这行：Shift、Ctrl、NL 靠左，方向键靠右。布局固定，但照样允许横向拖动
-    // ——内容宽度等于可视宽度，所以拖到头会回弹，不会有内容滚出屏幕。这是
-    // 手感，不是滚动。
+    // 窄屏放不下时允许横滑，避免压缩按键。
     UIScrollView *topScroll = [[UIScrollView alloc] initWithFrame:CGRectZero];
     topScroll.translatesAutoresizingMaskIntoConstraints = NO;
     topScroll.showsHorizontalScrollIndicator = NO;
@@ -773,7 +752,7 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
     topScroll.bounces = YES;
     topScroll.scrollEnabled = YES;
     topScroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeNone;
-    [backdrop.contentView addSubview:topScroll];
+    [self addSubview:topScroll];
 
     UIStackView *topStack = [[UIStackView alloc] init];
     topStack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -790,7 +769,7 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
     functionScroll.bounces = YES;
     functionScroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeNone;
     functionScroll.clipsToBounds = YES;
-    [backdrop.contentView addSubview:functionScroll];
+    [self addSubview:functionScroll];
 
     UIStackView *functionStack = [[UIStackView alloc] init];
     functionStack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -799,36 +778,32 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
     functionStack.spacing = TKButtonSpacing;
     [functionScroll addSubview:functionStack];
 
+    NSLayoutConstraint *fitWidth =
+        [topStack.widthAnchor constraintEqualToAnchor:topScroll.frameLayoutGuide.widthAnchor
+                                             constant:-16.0];
+    fitWidth.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
-        [backdrop.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
-        [backdrop.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
-        [backdrop.topAnchor constraintEqualToAnchor:self.topAnchor],
-        [backdrop.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
-
-        // F 行在上，主行在下，两行等高手行距固定。
-        [functionScroll.leadingAnchor constraintEqualToAnchor:backdrop.contentView.leadingAnchor],
-        [functionScroll.trailingAnchor constraintEqualToAnchor:backdrop.contentView.trailingAnchor],
-        [functionScroll.topAnchor constraintEqualToAnchor:backdrop.contentView.topAnchor
+        fitWidth,
+        // F 行在上，主行在下，两行等高、行距固定。
+        [functionScroll.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [functionScroll.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+        [functionScroll.topAnchor constraintEqualToAnchor:self.topAnchor
                                                  constant:TKBarPadding],
         [functionScroll.heightAnchor constraintEqualToConstant:TKRowHeight],
 
-        [topScroll.leadingAnchor constraintEqualToAnchor:backdrop.contentView.leadingAnchor],
-        [topScroll.trailingAnchor constraintEqualToAnchor:backdrop.contentView.trailingAnchor],
+        [topScroll.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+        [topScroll.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
         [topScroll.topAnchor constraintEqualToAnchor:functionScroll.bottomAnchor
                                             constant:TKRowGap],
         [topScroll.heightAnchor constraintEqualToConstant:TKRowHeight],
-        [topScroll.bottomAnchor constraintEqualToAnchor:backdrop.contentView.bottomAnchor
+        [topScroll.bottomAnchor constraintEqualToAnchor:self.bottomAnchor
                                                constant:-TKBarPadding],
 
-        // 栈的整体必须作为内容一起移动：两边都锚内容区，宽度显式等于
-        // 可视宽度。若把右边锚到 frame 上，右侧方向键会被固定在屏幕上，
-        // 拖动时只有左边几个键跟着动。
+        // 两侧都锚到滚动内容，窄屏时方向键随整行移动。
         [topStack.leadingAnchor constraintEqualToAnchor:topScroll.contentLayoutGuide.leadingAnchor
                                                constant:8.0],
         [topStack.trailingAnchor constraintEqualToAnchor:topScroll.contentLayoutGuide.trailingAnchor
                                                 constant:-8.0],
-        [topStack.widthAnchor constraintEqualToAnchor:topScroll.frameLayoutGuide.widthAnchor
-                                             constant:-16.0],
         [topStack.topAnchor constraintEqualToAnchor:topScroll.contentLayoutGuide.topAnchor],
         [topStack.bottomAnchor constraintEqualToAnchor:topScroll.contentLayoutGuide.bottomAnchor],
         [topStack.heightAnchor constraintEqualToAnchor:topScroll.frameLayoutGuide.heightAnchor],
@@ -838,43 +813,34 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
         [functionStack.trailingAnchor
             constraintEqualToAnchor:functionScroll.contentLayoutGuide.trailingAnchor
                            constant:-8.0],
-        // 内容区高度固定在按键高度：滚动视图要知道内容多高才能横向滚动。
-        [functionScroll.contentLayoutGuide.heightAnchor constraintEqualToConstant:TKButtonSize],
+        [functionScroll.contentLayoutGuide.heightAnchor constraintEqualToConstant:TKRowHeight],
         [functionStack.centerYAnchor
             constraintEqualToAnchor:functionScroll.contentLayoutGuide.centerYAnchor],
         [functionStack.heightAnchor constraintEqualToConstant:TKButtonSize],
     ]];
 
-    [topStack addArrangedSubview:TKMakeShiftButton(TKKeyWidth)];
-    [topStack addArrangedSubview:TKMakeCtrlButton(TKKeyWidth)];
+    [topStack addArrangedSubview:TKMakeShiftButton(TKButtonSize)];
+    [topStack addArrangedSubview:TKMakeCtrlButton(TKButtonSize)];
 
-    TKKeyButton *newline = TKMakeButton(@"NL", TKKeyWidth, TKKeyFont());
+    TKKeyButton *newline = TKMakeButton(@"NL", TKButtonSize, TKKeyFont());
     newline.accessibilityLabel = @"NL";
     newline.onTap = ^{
         TKSendNewline();
     };
     [topStack addArrangedSubview:newline];
 
-    UIView *leftSpacer = [[UIView alloc] initWithFrame:CGRectZero];
-    [leftSpacer setContentHuggingPriority:UILayoutPriorityDefaultLow
-                                 forAxis:UILayoutConstraintAxisHorizontal];
-    [leftSpacer setContentCompressionResistancePriority:UILayoutPriorityDefaultLow
-                                               forAxis:UILayoutConstraintAxisHorizontal];
-    [topStack addArrangedSubview:leftSpacer];
+    UIView *spacer = [[UIView alloc] initWithFrame:CGRectZero];
+    [spacer.widthAnchor constraintGreaterThanOrEqualToConstant:0].active = YES;
+    [topStack addArrangedSubview:spacer];
 
-    UIView *rightSpacer = [[UIView alloc] initWithFrame:CGRectZero];
-    [rightSpacer setContentHuggingPriority:UILayoutPriorityDefaultLow
-                                  forAxis:UILayoutConstraintAxisHorizontal];
-    [rightSpacer setContentCompressionResistancePriority:UILayoutPriorityDefaultLow
-                                                forAxis:UILayoutConstraintAxisHorizontal];
-    [topStack addArrangedSubview:rightSpacer];
-
-    static NSString *const arrowSymbols[] = {@"arrow.left", @"arrow.up", @"arrow.down", @"arrow.right"};
+    static NSString *const arrowSymbols[] = {@"arrowtriangle.left.fill", @"arrowtriangle.up.fill",
+                                             @"arrowtriangle.down.fill", @"arrowtriangle.right.fill"};
     static NSString *const arrowTitles[] = {@"←", @"↑", @"↓", @"→"};
     static const unichar arrowFinals[] = {'D', 'A', 'B', 'C'};
     for (NSInteger index = 0; index < 4; index++) {
         unichar final = arrowFinals[index];
-        TKKeyButton *arrow = TKMakeButton(@"", TKKeyWidth, TKArrowFont());
+        TKKeyButton *arrow = TKMakeButton(@"", TKButtonSize, TKArrowFont());
+        arrow.tintColor = UIColor.labelColor;
         UIImage *symbol = TKSymbolImage(arrowSymbols[index]);
         if (symbol) {
             [arrow setImage:symbol forState:UIControlStateNormal];
@@ -892,7 +858,7 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
 
     for (NSInteger number = 1; number <= 12; number++) {
         TKKeyButton *button =
-            TKMakeButton([NSString stringWithFormat:@"F%ld", (long)number], TKKeyWidth, TKKeyFont());
+            TKMakeButton([NSString stringWithFormat:@"F%ld", (long)number], TKButtonSize, TKKeyFont());
         button.onTap = ^{
             TKSendFunctionKey(number);
         };
@@ -1140,23 +1106,26 @@ static BOOL TKInstallIGhostHooks(void) {
     return CGRectIntersection(inWindow, window.bounds).size.height > 100.0;
 }
 
-// 让终端为键栏腾出底部空间。用根视图的 additionalSafeAreaInsets 而不是改
-// 任何视图的 frame：后者会在布局过程中再次触发布局，形成死循环。同一值只
-// 写一次，键盘反复回调也不会抖动。
-//
-// 写入的高度 = 该根控制器原有的底部安全区 + 键栏高度。把原有值算进去，
-// 宿主自己声明的底部安全区才不会被挤掉。换根控制器时重新读基线。
-- (void)updateReservationForWindow:(UIWindow *)window visible:(BOOL)visible {
+// 安全区从窗口底部算起。只加键栏高度会落在软件键盘内部。
+- (void)updateReservationForWindow:(UIWindow *)window keyboardTop:(CGFloat)keyboardTop visible:(BOOL)visible {
     UIViewController *root = window.rootViewController;
+    if (self.reservedController && self.reservedController != root && self.reservedHeight > 0) {
+        UIEdgeInsets previous = self.reservedController.additionalSafeAreaInsets;
+        previous.bottom = self.baselineBottomInset;
+        self.reservedController.additionalSafeAreaInsets = previous;
+        self.reservedController = nil;
+    }
     if (!root) {
         return;
     }
-    CGFloat wanted = visible ? TKBarHeight : 0;
+    CGFloat covered = CGRectGetMaxY(window.bounds) - keyboardTop + TKBarHeight;
+    CGFloat safe = window.safeAreaInsets.bottom;
+    CGFloat wanted = visible ? MAX(0, covered - safe) : 0;
     BOOL newRoot = self.reservedController != root;
     if (!newRoot && fabs(self.reservedHeight - wanted) < 0.5) {
         return;
     }
-    if (newRoot) {
+    if (newRoot || self.reservedHeight == 0) {
         // 新根的当前底部安全区就是基线。
         self.reservedController = root;
         self.baselineBottomInset = root.additionalSafeAreaInsets.bottom;
@@ -1184,7 +1153,7 @@ static BOOL TKInstallIGhostHooks(void) {
             // 收起键盘时也可能报空 frame。这里按「键盘不在」处理，否则键栏
             // 会留在屏幕上、安全区也不归位。
             self.bar.hidden = YES;
-            [self updateReservationForWindow:window visible:NO];
+            [self updateReservationForWindow:window keyboardTop:0 visible:NO];
             return;
         }
         if (!self.bar || self.hostWindow != window) {
@@ -1203,13 +1172,13 @@ static BOOL TKInstallIGhostHooks(void) {
                               delay:0
                             options:(UIViewAnimationOptions)(curve << 16)
                          animations:^{
+                             [self updateReservationForWindow:window keyboardTop:keyboardTop visible:visible];
+                             [window.rootViewController.view layoutIfNeeded];
                              self.bar.frame = CGRectMake(0, keyboardTop - TKBarHeight,
                                                          CGRectGetWidth(window.bounds), TKBarHeight);
                          }
                          completion:nil];
         [window bringSubviewToFront:self.bar];
-
-        [self updateReservationForWindow:window visible:visible];
     });
 }
 
@@ -1218,7 +1187,7 @@ static BOOL TKInstallIGhostHooks(void) {
         self.bar.hidden = YES;
         UIWindow *window = TKHostWindow();
         if (window) {
-            [self updateReservationForWindow:window visible:NO];
+            [self updateReservationForWindow:window keyboardTop:0 visible:NO];
         }
     });
 }
