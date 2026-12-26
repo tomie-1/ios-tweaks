@@ -648,6 +648,7 @@ static void ProcessTimeBarLayouts(id self, SEL cmd, id dc, id layouts) {
 }
 
 static void ConfigTimeBarCell(UIView *cell, SEL cmd, id model) {
+    SoulRestoreTimeBar(cell);
     originalTimeBarConfig(cell, cmd, model);
     if (!SoulSkipGroup(@"time")) SoulApplyTimeBarCell(cell, model);
 }

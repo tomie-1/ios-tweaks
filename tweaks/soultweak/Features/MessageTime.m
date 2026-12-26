@@ -4,7 +4,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 
-static char timeLabelKey, profileTimeKey, timeModelStampKey, timeBarStampKey, timeBarOrigTextKey, timeBarOrigClipsKey;
+static char timeLabelKey, profileTimeKey, timeModelStampKey, timeBarStampKey, timeBarOrigTextKey, timeBarOrigClipsKey, timeBarHiddenKey;
 
 static double ExtractTimestampSeconds(id model) {
     if (!model) return 0;
@@ -88,7 +88,12 @@ BOOL SoulShouldHideNativeTimeBar(void) {
     return SoulDef(kSoulMessageTime) && SoulTimeScope() != SoulTimeScopeBarOnly && SoulHideNativeTimeBar();
 }
 
-static void RestoreTimeBarClips(UIView *cell) {
+void SoulRestoreTimeBar(UIView *cell) {
+    UILabel *label = TimeBarLabel(cell);
+    if (objc_getAssociatedObject(label, &timeBarHiddenKey)) {
+        label.hidden = NO;
+        objc_setAssociatedObject(label, &timeBarHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
     NSNumber *origClips = objc_getAssociatedObject(cell, &timeBarOrigClipsKey);
     if ([origClips isKindOfClass:NSNumber.class]) {
         cell.clipsToBounds = origClips.boolValue;
@@ -100,15 +105,17 @@ static void UpdateTimeBarLabel(UIView *cell) {
     UILabel *label = TimeBarLabel(cell);
     if (!label) return;
     if (SoulShouldHideNativeTimeBar()) {
-        label.hidden = YES;
+        if (!label.hidden) {
+            objc_setAssociatedObject(label, &timeBarHiddenKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            label.hidden = YES;
+        }
         if (!objc_getAssociatedObject(cell, &timeBarOrigClipsKey)) {
             objc_setAssociatedObject(cell, &timeBarOrigClipsKey, @(cell.clipsToBounds), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         cell.clipsToBounds = YES;
         return;
     }
-    if (label.hidden) label.hidden = NO;
-    RestoreTimeBarClips(cell);
+    SoulRestoreTimeBar(cell);
     NSNumber *stamp = objc_getAssociatedObject(cell, &timeBarStampKey);
     NSString *orig = objc_getAssociatedObject(cell, &timeBarOrigTextKey);
     if (!SoulDef(kSoulMessageTime) || ![stamp isKindOfClass:NSNumber.class]) {

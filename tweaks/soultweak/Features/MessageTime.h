@@ -10,6 +10,7 @@ void SoulRefreshTimeCells(void);
 
 void SoulBindProfileTime(UIView *cell, id model);
 void SoulRecordTimeBarTimestamps(NSArray *layouts);
+void SoulRestoreTimeBar(UIView *cell);
 void SoulApplyTimeBarCell(UIView *cell, id model);
 BOOL SoulShouldHideNativeTimeBar(void);
 
