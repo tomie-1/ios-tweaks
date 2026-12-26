@@ -162,30 +162,6 @@ static void ptrToggle(NSMutableArray *arr, id item) {
     for (NSUInteger j = 0; j < arr.count; j++) if (arr[j] == item) { i = j; break; }
     if (i == NSNotFound) [arr addObject:item]; else [arr removeObjectAtIndex:i];
 }
-static NSArray *arrayByRemovingPtrs(NSArray *src, NSArray *remove) {
-    NSMutableArray *out = [NSMutableArray array];
-    for (id x in src ?: @[]) if (!ptrContains(remove, x)) [out addObject:x];
-    return out;
-}
-
-// 按对象身份求差集，保留重复项的真实删除数量；不要用 isEqual:，规则/插件可能重写相等判断。
-static NSArray *removedItemsByIdentity(NSArray *before, NSArray *after) {
-    NSMapTable *remaining = [NSMapTable mapTableWithKeyOptions:
-        NSPointerFunctionsOpaqueMemory | NSPointerFunctionsOpaquePersonality
-        valueOptions:NSPointerFunctionsStrongMemory];
-    for (id x in after ?: @[]) {
-        NSNumber *count = [remaining objectForKey:x];
-        [remaining setObject:@(count.unsignedIntegerValue + 1) forKey:x];
-    }
-    NSMutableArray *removed = [NSMutableArray array];
-    for (id x in before ?: @[]) {
-        NSNumber *count = [remaining objectForKey:x];
-        NSUInteger n = count.unsignedIntegerValue;
-        if (n > 0) [remaining setObject:@(n - 1) forKey:x];
-        else [removed addObject:x];
-    }
-    return removed;
-}
 
 #pragma mark - 插件原生名称
 
@@ -290,27 +266,6 @@ static NSString *pluginURLForObject(id p) {
         u = trimmed([[first ?: @"" componentsSeparatedByString:@","] firstObject]);
     }
     return u;
-}
-
-static BOOL pluginItemsEqual(id a, id b) {
-    if (a == b) return YES;
-    id pa = pluginObject(a), pb = pluginObject(b);
-    if (pa == pb) return YES;
-    NSString *ua = strv(pa, @"remoteUrl") ?: strv(a, @"remoteUrl");
-    NSString *ub = strv(pb, @"remoteUrl") ?: strv(b, @"remoteUrl");
-    return ua.length && ub.length && [ua isEqualToString:ub];
-}
-
-static NSArray *arrayByRemovingPlugins(NSArray *src, NSArray *remove) {
-    NSMutableArray *out = [NSMutableArray array];
-    for (id x in src ?: @[]) {
-        BOOL hit = NO;
-        for (id y in remove) {
-            if (pluginItemsEqual(x, y)) { hit = YES; break; }
-        }
-        if (!hit) [out addObject:x];
-    }
-    return out;
 }
 
 // 规则页的条目有时是包着 Rule/RemoteRule 的壳，启用状态在里层对象上。
@@ -869,20 +824,6 @@ static NSString *keyForItem(NSString *kind, id item) {
     return name.length ? name : nil;
 }
 
-// 删除时按稳定 key 从数组里剔除，避免页面给的是包装对象、和配置数组里的
-// 元素不是同一个指针时删不干净。
-static NSArray *arrayByRemovingKeys(NSArray *src, NSString *kind, NSSet *keys) {
-    if (!src) return @[];
-    if (!keys.count) return src;
-    NSMutableArray *out = [NSMutableArray array];
-    for (id x in src) {
-        NSString *k = keyForItem(kind, x);
-        if (k.length && [keys containsObject:k]) continue;
-        [out addObject:x];
-    }
-    return out;
-}
-
 static NSString *generatedLineForItem(NSString *kind, id item) {
     if ([kind isEqualToString:@"plugins"]) {
         NSString *g = msg0(pluginObject(item), @"generatePlayload");
@@ -1038,20 +979,24 @@ static void assignItemsForKind(LNDCConfigModel *config, NSString *kind, NSArray 
 static BOOL removeConfigParserLines(NSArray *items) {
     NSMutableArray *configs = configParserConfigs();
     if (!configs || items.count == 0) return NO;
-    NSHashTable *seen = [NSHashTable hashTableWithOptions:
-        NSPointerFunctionsStrongMemory | NSPointerFunctionsOpaquePersonality];
-    BOOL removedAll = YES;
+    NSMutableIndexSet *indexes = [NSMutableIndexSet indexSet];
     for (id item in items) {
         id line = configPlayloadForItem(item);
-        if (!line) { removedAll = NO; continue; }
-        if ([seen containsObject:line]) continue;
-        [seen addObject:line];
+        if (!line) return NO;
         NSUInteger index = [configs indexOfObjectIdenticalTo:line];
-        if (index == NSNotFound) index = [configs indexOfObject:line];
-        if (index == NSNotFound) { removedAll = NO; continue; }
-        [configs removeObjectAtIndex:index];
+        if (index == NSNotFound) {
+            // 旧版返回配置行副本。相等但不唯一时不能猜测要删哪行。
+            for (NSUInteger i = 0; i < configs.count; i++) {
+                if (![configs[i] isEqual:line]) continue;
+                if (index != NSNotFound) return NO;
+                index = i;
+            }
+        }
+        if (index == NSNotFound || [indexes containsIndex:index]) return NO;
+        [indexes addIndex:index];
     }
-    return removedAll;
+    [configs removeObjectsAtIndexes:indexes];
+    return YES;
 }
 
 static BOOL restoreConfigParserConfigs(NSArray *snapshot) {
@@ -2451,127 +2396,67 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     BOOL light = (self.mode == LNBLModePlugins);
     BOOL native = nativeConfigSaveAvailable(config);
     NSArray *picked = [self.selected copy];
-    NSArray *origPlugins = config.plugins ?: @[];
-    NSArray *origLocal = config.localRule ?: @[];
-    NSArray *origRemote = config.remoteRules ?: @[];
-    NSArray *origProxys = config.proxys ?: @[];
-    NSArray *origRemoteProxys = config.remoteProxys ?: @[];
-    NSArray *newLocal = origLocal;
-    NSArray *newRemote = origRemote;
-    NSArray *pluginSurvivors = nil;
-    NSMutableArray *removedModelItems = [NSMutableArray array];
-    NSMutableArray *removedPlugins = [NSMutableArray array];
-    NSMutableSet *removedPluginURLs = [NSMutableSet set];
+    NSMutableDictionary *before = [NSMutableDictionary dictionary];
+    NSMutableDictionary *after = [NSMutableDictionary dictionary];
     NSMutableDictionary *sectionRemovals = [NSMutableDictionary dictionary];
-    NSMutableArray *parserSnapshot = native ? [configParserConfigs() mutableCopy] : nil;
+    NSUInteger matched = 0;
+    // 列表直接持有配置数组里的对象。链接和规则文本只用于旧版写盘，不扩展选择集。
+    for (NSString *kind in [self allKindsForMode]) {
+        NSArray *items = [self itemsForKind:kind config:config];
+        NSMutableArray *kept = [NSMutableArray array];
+        NSMutableSet *keys = [NSMutableSet set];
+        NSMutableSet *seen = [NSMutableSet set];
+        BOOL duplicate = NO;
+        for (id item in items) {
+            BOOL selected = ptrContains(picked, item);
+            if (!selected) [kept addObject:item];
+            if (native) continue;
+            NSString *key = keyForItem(kind, item);
+            if (!key.length) continue;
+            if ([seen containsObject:key]) duplicate = YES;
+            [seen addObject:key];
+            if (selected) [keys addObject:key];
+        }
+        if (kept.count == items.count) continue;
+        if (duplicate) {
+            [self showResult:@"旧版保存接口无法区分重复配置行，已取消删除" ok:NO];
+            return;
+        }
+        matched += items.count - kept.count;
+        before[kind] = items;
+        after[kind] = kept;
+        sectionRemovals[kind] = keys;
+    }
+    if (!picked.count || matched != picked.count) {
+        [self reloadData];
+        [self showResult:@"配置已变化，请重新选择" ok:NO];
+        return;
+    }
+    NSArray *pluginSurvivors = after[@"plugins"];
+    NSMutableSet *removedPluginURLs = [NSMutableSet set];
+    NSMutableArray *removedPlugins = [NSMutableArray array];
+    if (light) {
+        NSMutableSet *retainedURLs = [NSMutableSet set];
+        for (id item in pluginSurvivors) {
+            NSString *url = pluginURLForObject(item);
+            if (url.length) [retainedURLs addObject:url];
+        }
+        for (id item in picked) {
+            NSString *url = pluginURLForObject(item);
+            if (url.length && [retainedURLs containsObject:url]) continue;
+            if (url.length) [removedPluginURLs addObject:url];
+            [removedPlugins addObject:pluginObject(item) ?: item];
+        }
+    }
+    NSArray *parserSnapshot = native ? [configParserConfigs() copy] : nil;
     NSUInteger repairGen = (!native && light) ? ++gPluginRepairGeneration : 0;
     NSError *error = nil;
     @try {
-        if (self.mode == LNBLModePlugins) {
-            for (id x in picked) {
-                NSString *url = pluginURLForObject(x);
-                if (url.length) [removedPluginURLs addObject:url];
-            }
-            pluginSurvivors = arrayByRemovingPlugins(origPlugins, picked);
-            NSArray *removed = removedItemsByIdentity(origPlugins, pluginSurvivors);
-            for (id p in removed) {
-                id plugin = pluginObject(p) ?: p;
-                [removedPlugins addObject:plugin];
-                [removedModelItems addObject:p];
-                NSString *url = pluginURLForObject(p);
-                if (url.length) [removedPluginURLs addObject:url];
-            }
-            config.plugins = pluginSurvivors;
-        } else if (self.mode == LNBLModeNodes) {
-            NSMutableArray *local = [NSMutableArray array];
-            NSMutableArray *remote = [NSMutableArray array];
-            for (id x in picked) {
-                if (isRemoteProxy(x)) [remote addObject:x];
-                else [local addObject:x];
-            }
-            NSMutableSet *localKeys = [NSMutableSet set];
-            NSMutableSet *remoteKeys = [NSMutableSet set];
-            for (id n in local) {
-                NSString *k = keyForItem(@"localNodes", n);
-                if (k.length) [localKeys addObject:k];
-            }
-            for (id r in remote) {
-                NSString *k = keyForItem(@"remoteProxies", r);
-                if (k.length) [remoteKeys addObject:k];
-            }
-            // 页面对象通常就是模型数组里的同一个指针，先精确移除；名称 key 只兜底
-            // 页面包装对象和模型对象不一致的情况，避免多个同名节点被一起删除。
-            NSArray *newProxys = arrayByRemovingKeys(arrayByRemovingPtrs(origProxys, local), @"localNodes", localKeys);
-            NSArray *newRemoteProxys = arrayByRemovingKeys(arrayByRemovingPtrs(origRemoteProxys, remote), @"remoteProxies", remoteKeys);
-            config.proxys = newProxys;
-            config.remoteProxys = newRemoteProxys;
-            NSArray *removedLocal = removedItemsByIdentity(origProxys, newProxys);
-            NSArray *removedRemote = removedItemsByIdentity(origRemoteProxys, newRemoteProxys);
-            for (id n in removedLocal) {
-                NSString *k = keyForItem(@"localNodes", n);
-                if (k.length) [localKeys addObject:k];
-            }
-            for (id n in removedRemote) {
-                NSString *k = keyForItem(@"remoteProxies", n);
-                if (k.length) [remoteKeys addObject:k];
-            }
-            [removedModelItems addObjectsFromArray:removedLocal];
-            [removedModelItems addObjectsFromArray:removedRemote];
-            sectionRemovals[@"localNodes"] = localKeys;
-            sectionRemovals[@"remoteProxies"] = remoteKeys;
-            LBL(@"节点删除 local=%lu remote=%lu 剩余 local=%lu remote=%lu",
-                (unsigned long)local.count, (unsigned long)remote.count,
-                (unsigned long)config.proxys.count, (unsigned long)config.remoteProxys.count);
-        } else {
-            NSMutableArray *local = [NSMutableArray array];
-            NSMutableArray *remote = [NSMutableArray array];
-            for (id x in picked) {
-                if ([x isKindOfClass:NSClassFromString(@"RemoteRule")]) [remote addObject:x];
-                else if ([x isKindOfClass:NSClassFromString(@"Rule")]) [local addObject:x];
-                else {
-                    id rr = msg0(x, @"remoteRule");
-                    id r = msg0(x, @"rule");
-                    if (rr) [remote addObject:rr];
-                    else if (r) [local addObject:r];
-                }
-            }
-            NSMutableSet *localKeys = [NSMutableSet set];
-            NSMutableSet *remoteKeys = [NSMutableSet set];
-            for (id r in local) {
-                NSString *k = keyForItem(@"localRules", r);
-                if (k.length) [localKeys addObject:k];
-            }
-            for (id r in remote) {
-                NSString *k = keyForItem(@"remoteRules", r);
-                if (k.length) [remoteKeys addObject:k];
-            }
-            newLocal = arrayByRemovingKeys(arrayByRemovingPtrs(origLocal, local), @"localRules", localKeys);
-            newRemote = arrayByRemovingKeys(arrayByRemovingPtrs(origRemote, remote), @"remoteRules", remoteKeys);
-            config.localRule = newLocal;
-            config.remoteRules = newRemote;
-            NSArray *removedLocal = removedItemsByIdentity(origLocal, newLocal);
-            NSArray *removedRemote = removedItemsByIdentity(origRemote, newRemote);
-            for (id r in removedLocal) {
-                NSString *k = keyForItem(@"localRules", r);
-                if (k.length) [localKeys addObject:k];
-            }
-            for (id r in removedRemote) {
-                NSString *k = keyForItem(@"remoteRules", r);
-                if (k.length) [remoteKeys addObject:k];
-            }
-            [removedModelItems addObjectsFromArray:removedLocal];
-            [removedModelItems addObjectsFromArray:removedRemote];
-            sectionRemovals[@"localRules"] = localKeys;
-            sectionRemovals[@"remoteRules"] = remoteKeys;
-        }
-
-        if (removedModelItems.count == 0) {
-            error = [NSError errorWithDomain:@"LoonBatch" code:2
-                                    userInfo:@{NSLocalizedDescriptionKey: @"未找到要删除的配置项"}];
-        } else if (native) {
-            if (!removeConfigParserLines(removedModelItems)) {
+        for (NSString *kind in after) assignItemsForKind(config, kind, after[kind]);
+        if (native) {
+            if (!removeConfigParserLines(picked)) {
                 error = [NSError errorWithDomain:@"LoonBatch" code:2
-                                        userInfo:@{NSLocalizedDescriptionKey: @"未找到要删除的配置行"}];
+                                        userInfo:@{NSLocalizedDescriptionKey: @"无法唯一确定要删除的配置行"}];
             } else if (!nativeSaveCurrentConfig(config)) {
                 error = [NSError errorWithDomain:@"LoonBatch" code:3
                                         userInfo:@{NSLocalizedDescriptionKey: @"保存配置失败"}];
@@ -2587,11 +2472,7 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     if (error) {
         // 保存失败时把内存模型和解析器恢复到删除前，失败项继续留在列表。
         @try {
-            config.plugins = origPlugins;
-            config.localRule = origLocal;
-            config.remoteRules = origRemote;
-            config.proxys = origProxys;
-            config.remoteProxys = origRemoteProxys;
+            for (NSString *kind in before) assignItemsForKind(config, kind, before[kind]);
             if (native && parserSnapshot) restoreConfigParserConfigs(parserSnapshot);
             saveConfigModelOnly(config);
         } @catch (NSException *e) { LBL(@"回滚异常 %@", e); }
@@ -2624,7 +2505,7 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     }
     if (light) [self refreshPluginHostLight];
     else {
-        if (!native) [self scheduleSectionSyncWithRemovals:sectionRemovals kinds:nil];
+        if (!native && !error) [self scheduleSectionSyncWithRemovals:sectionRemovals kinds:after.allKeys];
         [self refreshRuleArchive];
         [self refreshHost];
     }
