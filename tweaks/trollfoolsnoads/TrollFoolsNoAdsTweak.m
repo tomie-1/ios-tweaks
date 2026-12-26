@@ -69,8 +69,11 @@ static void TFNASwap(Class cls, SEL sel, IMP newIMP, IMP *outOrig) {
     if (!cls) return;
     Method m = class_getInstanceMethod(cls, sel);
     if (!m) return;
-    IMP old = method_setImplementation(m, newIMP);
-    if (outOrig && !*outOrig) *outOrig = old;
+    *outOrig = method_getImplementation(m);
+    // 继承的方法只在目标类上覆盖，避免改到父类。
+    if (!class_addMethod(cls, sel, newIMP, method_getTypeEncoding(m))) {
+        method_setImplementation(m, newIMP);
+    }
 }
 
 __attribute__((constructor))
