@@ -7,12 +7,12 @@ Codename: ios
 Architectures: iphoneos-arm iphoneos-arm64 iphoneos-arm64e
 Components: main
 MD5Sum:
- 08372e35617c5d34ed3de9281c43954e             9423 Packages
- 73f93d81ecedbc69b52382e3ce8b11b9             3442 Packages.gz
- ae2c199d399f246a45f6d2da2fb7b78b             3362 Packages.bz2
- bd75fa0b9a547a8ea174a12a772b863c             3088 Packages.xz
+ bcac6b68589b16da7252e15e4383edd8             9423 Packages
+ 6f0f2d6e090c229cf9db4bdc296061fc             3441 Packages.gz
+ 586df0b4431cbfcbab3ddd4b79a79217             3345 Packages.bz2
+ 1cdf813162179934cf93637962126657             3084 Packages.xz
 SHA256:
- 4864ab089c1fbe4a9fea6ad792fb03c7f1ee81f8fb1e60958c2cc59300adca0a             9423 Packages
- 6fa83d3fbccf6f9abf71dc27df42c04fa731707984302ee6cd0588a81c6f37b0             3442 Packages.gz
- b9133b3455394aee7d8755a72be17010b0deca87b6d5207543fb403bfe07ebfe             3362 Packages.bz2
- 631fcda9a51e01146e044fb82d9f80873d6a3f861671b23fae008a3c51241745             3088 Packages.xz
+ e0b2cf77e272645eec41009ec41b10d2013753d226c2b183c11f109370650ba1             9423 Packages
+ 4aeb2dac83a5d03d2509b58fe2108301261ee8063481467e4a60a804e44f8b34             3441 Packages.gz
+ 4f115a13be60517d704419d189bb0367d19cfb2d1ab225cfd43452030a89206b             3345 Packages.bz2
+ d8e7b62025e19337f195b6192eead645641cd30a3459e1f33aca29de28957f99             3084 Packages.xz

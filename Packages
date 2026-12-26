@@ -1,6 +1,6 @@
 Package: com.tomie.loonbatch
 Name: LoonBatch
-Version: 1.0.11
+Version: 1.0.12
 Architecture: iphoneos-arm
 Description: Loon 插件/规则/节点批量管理
 Maintainer: tomie
@@ -8,15 +8,15 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm/com.tomie.loonbatch_iphoneos-arm.deb
-Size: 62674
-MD5sum: 2b69398bba4356412e942c5f2bb8d4c5
-SHA1: 86eebfe691e6f5ae22ee470b5dcb4e7aec7c71e4
-SHA256: 2a6e9f6daf8f80930ccfc8e1b427fd6376e28f3dcb9e041987fc06889d7d0c8f
-SHA512: 218165deba363c87039791cb35b7784ab4dce4192cb428ec00a789e1f1084d742826653d381f8624eb5d24d3fe83e6aa0e8feeb1f64a251e537da60ebe32ca87
+Size: 60010
+MD5sum: 3fd0f6459d08b33fdb8ce2f4640c7354
+SHA1: 27142a8f878225677df9cc2d3c0af42816435393
+SHA256: f8ff37f1958b5868ac1d577bbcf29543f983c5c729cd4305f28fc9f6dc2bbeea
+SHA512: 8760b24848b8f875b0eba35a8a2962917ba56e140f3752631a7207b91a1326321039b402035045d154dbc79d5c20b93d62520ad207223edd2af92fab8cdb9c56
 
 Package: com.tomie.soultweak
 Name: SoulTweak
-Version: 2.2.4
+Version: 2.2.5
 Architecture: iphoneos-arm
 Description: SOUL 6.17-6.46 iOS tweak (arm64 + arm64e)
 Maintainer: tomie
@@ -26,31 +26,31 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm/com.tomie.soultweak_iphoneos-arm.deb
-Size: 101910
-MD5sum: 1afb31d3aa93418c6a871b4ad8037eba
-SHA1: 56a411a104b167d023b23b07b50c131d90198d0f
-SHA256: 619541e5d540a49d2e81cea834532a7daeab98fbb34d260491c6ae898af85045
-SHA512: e03c30ca2c7633440f1d7706f15f512edd7ef89d138a3d936ad079f4fdfbf7e5a0388c1c0ae1cc0ee48bf86af743394eae43c257971d1790cef68847d01659cf
+Size: 101956
+MD5sum: 0337580c40e1040b0fd1356a3f265dc9
+SHA1: dd93f1a918f1eeac372abd7817bec713a7fa8b66
+SHA256: d766c89b244ba78a97d00e4416da83bd0fbec790cefe4ed153ee93e7b4b963da
+SHA512: d34aab79d3f45f0881670126043860b06c757a32acefa26d49960a94efdf262a36c5e861551f78ac272a42241fafe7f7955642b6a63de53d9f472f4875ee0e7b
 
 Package: com.tomie.termkeys
 Name: TermKeys
-Version: 2.4.2
+Version: 2.4.3
 Architecture: iphoneos-arm
-Description: iGhostVT 的浮动键栏：Shift、Ctrl、NL、方向键与 F1–F12
+Description: iGhostVT 的扩展键栏：Shift、Ctrl、NL、方向键与 F1–F12
 Maintainer: tomie
 Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm/com.tomie.termkeys_iphoneos-arm.deb
-Size: 19588
-MD5sum: 71c311c0b64bc9f06e5fd4848530d0ed
-SHA1: b98e7cac5e9fa9049385043c9d8dfc119bacc534
-SHA256: b9a28d56403f3869dec00ec916cad8879ab0c47642184d456602ea774c82e7b3
-SHA512: 6ae3e76609ce778f45d0dc9fe10b5382979a62ea6d59896b1f7300469a65c6b52909ada57162f3e5729650569ef78ac89f734a1c3134b38400770405b96198c1
+Size: 17438
+MD5sum: 4b6812f3deb694d1abdfb1f9293a8bb8
+SHA1: a7185422086bf792783423ccef943442f6f3228b
+SHA256: bc7e68bbc479ffc4e61d5b33222804adf1ad4a483e04a5791cd174a0259772f2
+SHA512: a0279d38ea62cbff7dab2ef45f39e12463b266e95a6495712b426314374a275e6a8ded2f76273550c4ba4b25c1a8fa799d770a03efbc48cfb21c34f063656383
 
 Package: com.tomie.tftool
 Name: TFTool
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm
 Description: TestFlight 批量「停止测试」：多选列表 + 测试版/正式版安装状态
 Maintainer: tomie
@@ -58,15 +58,15 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm/com.tomie.tftool_iphoneos-arm.deb
-Size: 43306
-MD5sum: 7c7af675810eb996b51bde202a923a5b
-SHA1: 60c96cfb9c36f8db54cc6938e95d1a983a03739a
-SHA256: e3fcbc8a7622d2d0a5ca6b81e14e261a6f627d248fff69e09c82e096790a4611
-SHA512: 49f4cbcd9d33197326c741f10e885549d5a0b8cae17d3cd0c24ec22b5afb72fa97279be46eaf1e4969a8d05da1f62129a633d94a1419ce9c6906ff845643d56c
+Size: 42482
+MD5sum: 1ecc073b3f8eacafc1842a18d183aaf8
+SHA1: 3f5c62522d924a313e54eacc91a7306b5e056610
+SHA256: ddc3e15f1f3ab61d23393e546fbb335187144acbddec460578e5aaa6200ba44a
+SHA512: 2344c76779add251b4a296a7ae0b2f973abc89f5c07e236f0c513aad97fbb00064c27160139eb91b6ab776590dbb258f57adc3d901478483dada7bfa02be6c12
 
 Package: com.tomie.trollfoolsnoads
 Name: TrollFoolsNoAds
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm
 Description: TrollFools 去广告（官方/修改版通用）
 Maintainer: tomie
@@ -74,15 +74,15 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm/com.tomie.trollfoolsnoads_iphoneos-arm.deb
-Size: 3346
-MD5sum: 2e4311ca9342e316ace9ad47fae95aef
-SHA1: 349b28b99c633f7cad22631066975ad8013b299d
-SHA256: 7a04bd9c63f9b3faccc97d77a76672397ea0d36d7e84225dda19ab1cf179d173
-SHA512: 3f709d820afa0eea007af08da406ff07df2714444b14cf77b4bc981721a027c97e7ee77d5de672ee69a3049884e657d0990dd8b0a2aad471491eadc4b776d412
+Size: 3428
+MD5sum: daa41b02292c4ae4cf13c58bbe52d892
+SHA1: 53db0be6e7f647aae0d8795164eff57ff381a7aa
+SHA256: 915e63c77b80fb1bba9a80391d05d1eb2d2329a1abfee79d8c42e95cfebf51d7
+SHA512: f60636c6a5a1d782bbe370224c596871e3103806790d3986801340901b26d2c056644c5dbeb6b68e94347d96b241f03e76429aff519fb6602ca6e90cb40f45aa
 
 Package: com.tomie.loonbatch
 Name: LoonBatch
-Version: 1.0.11
+Version: 1.0.12
 Architecture: iphoneos-arm64
 Description: Loon 插件/规则/节点批量管理
 Maintainer: tomie
@@ -90,15 +90,15 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64/com.tomie.loonbatch_iphoneos-arm64.deb
-Size: 62692
-MD5sum: fa92c729c7d86ac14b71efd6bfe98040
-SHA1: 9ba1413f685176e7062260b2340df857933b1231
-SHA256: 29ab85181d6700eebcca86a70eddd5467845a982ed6c6ba832c776064deab9f3
-SHA512: 03cbcc204cf3164c3e2adb2a4cf2eba03d0b80c6148148d8087c8ab7f1bdca069b4a7df8d28f17dcc7f3c43f0307aa05d89182e783163e35c7dd6706b687686c
+Size: 60042
+MD5sum: 460f951692242cd26934822cbd6c5010
+SHA1: 5a9620591b4fbd239a938df87431fb28b740b01c
+SHA256: 94b780623854dcc34f7ece81b22fc5a04d12d2a4f6945f63eef82dc04660a464
+SHA512: 7d7c74f5352962ce38384f295470ccea8abca1437c457a3e57743243c3d5043e80569a5b2550d984fad2b7991697165c5802af5111c5f5b90fbcccc14d55d3bc
 
 Package: com.tomie.soultweak
 Name: SoulTweak
-Version: 2.2.4
+Version: 2.2.5
 Architecture: iphoneos-arm64
 Description: SOUL 6.17-6.46 iOS tweak (arm64 + arm64e)
 Maintainer: tomie
@@ -108,31 +108,31 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm64/com.tomie.soultweak_iphoneos-arm64.deb
-Size: 101946
-MD5sum: 9707330acc04c4a9b9c33b418417201e
-SHA1: cf20330c778df4d5c68ee9275d480acafa67d0ac
-SHA256: 7d12b6ac31114c24ec1d861fbe2f7882971a41ee2d9a9edb396eb0fe5301c9db
-SHA512: 89873d1d19164e7250f143e2f9153f974cf92b6ffb91ddb656b0c6add72ca91a38ac585f2b6fb95cc0554804b469248ef44b282ccb54c4c5910550f95b17173e
+Size: 101944
+MD5sum: 8abc74e1dc89d704e06d0c5294fde999
+SHA1: 6c963546a93b9e7d1e9674c4d2ba18be236142dc
+SHA256: cc5531bba3ec198ece2202a68882513ed2698524963d41f89d889f5a7308e5b7
+SHA512: 14c15c9c4ea67230672c4ecc854e0d1925bcea1c45b3270420d05fb8dcefba3035705b6840f9df632e876607b47733ceedd426aae003a4c23cee92d5fe28ecd3
 
 Package: com.tomie.termkeys
 Name: TermKeys
-Version: 2.4.2
+Version: 2.4.3
 Architecture: iphoneos-arm64
-Description: iGhostVT 的浮动键栏：Shift、Ctrl、NL、方向键与 F1–F12
+Description: iGhostVT 的扩展键栏：Shift、Ctrl、NL、方向键与 F1–F12
 Maintainer: tomie
 Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64/com.tomie.termkeys_iphoneos-arm64.deb
-Size: 19614
-MD5sum: 3da45d7dcbb890a5c4b3bc406d9ee250
-SHA1: 022641e57e232ceec23f85fe6fbc8598855d579f
-SHA256: 4e6ad2efe46ffde350b9192476a9b551b816981fc7cb92107dcbb4dc23e4dcb3
-SHA512: fd9c9abd56e90d2dd37fb24cbebd6d54482fe95f4bc952bbeb30d7fba4e89928cdec73b9f4e7e958d8d0a68d1ffb53677bf04249eb42625c1f1309f2f324e05e
+Size: 17470
+MD5sum: 02f26926780054ed1d508f28442cbdf5
+SHA1: 12b7f0b24256668e7c25459ca8337a150b903d70
+SHA256: 56bfad1d8162294b3db8e2aee1935cb11aed84b26a1958748fd49782ad7eec7a
+SHA512: 6a325fcddf5f992ec7bfe38e69a48eae30e41f7fc6b1f720b7f0e07eb8d61b72a31c247b8ae780bb3b986082f29dae733db5f2c83cc5bae261b2febb29996bb4
 
 Package: com.tomie.tftool
 Name: TFTool
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm64
 Description: TestFlight 批量「停止测试」：多选列表 + 测试版/正式版安装状态
 Maintainer: tomie
@@ -140,15 +140,15 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64/com.tomie.tftool_iphoneos-arm64.deb
-Size: 43380
-MD5sum: eccbe0319436c249783faf8d089c8974
-SHA1: 8ff573cbe16e5850ee61228c7d11cfeccce207b3
-SHA256: 224696def60dd14467cbb35bcc406d9e1f9bdba22ffd61a6c0885967be1fbe11
-SHA512: 50ba59b74f48f4ad79fef436971ad3af8f8c6294931f6c6b2475f72b6846270f201e3058340d983baf27befb7138921cfbb6f43290b31c6a641a320c4ee685fe
+Size: 42498
+MD5sum: 240d31c65fd1640fc245ac4011c04e10
+SHA1: 739f269418698685e61759d2c247fe5a0ab2a48b
+SHA256: f708cf7c968b4214f502793b18dc1b88e38411f9990245ce5172bcb77a794ab5
+SHA512: 05ce8effc436e9f484f2bccc918b7643af09916c552d80457c027b964722f9023cadbee56af7b576a269c9f691f8fb3da17324c88f59a429edafa19389357a56
 
 Package: com.tomie.trollfoolsnoads
 Name: TrollFoolsNoAds
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm64
 Description: TrollFools 去广告（官方/修改版通用）
 Maintainer: tomie
@@ -156,15 +156,15 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64/com.tomie.trollfoolsnoads_iphoneos-arm64.deb
-Size: 3378
-MD5sum: 6fcd4468f9499483e966927031eb11a9
-SHA1: da993dbacd2a364dfa4adf48a6192587717f47b1
-SHA256: 7e7da458ce2b97dbffeb259e72b29af6f662d80dfc6f47f4de75e009513aa060
-SHA512: 9b23131abceb855acfd8b9d6ca7db4273d12c020c868b03f80ba00f06898a342751615f235d6cc486b5ea4b7954ef1cb975533891aa399918edcc598b534a70f
+Size: 3464
+MD5sum: 9cc2c651232de3379531f5b72d243f78
+SHA1: a8a5b1a9cf748d87e22008ba2f7c9f2be228c003
+SHA256: 4f1acd0895cf2254b5b1e63018d6de822276b9d42ef12cbadbf863536755bae8
+SHA512: 9456fa6814cce10204fa5a9ec9de51531fbd3f41be576bb3177027ed75042444ca39b3c51deaba9cc9d829ef49b99ef545520e363be6d0d7a004064a8aaa7471
 
 Package: com.tomie.loonbatch
 Name: LoonBatch
-Version: 1.0.11
+Version: 1.0.12
 Architecture: iphoneos-arm64e
 Description: Loon 插件/规则/节点批量管理
 Maintainer: tomie
@@ -172,15 +172,15 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64e/com.tomie.loonbatch_iphoneos-arm64e.deb
-Size: 62678
-MD5sum: 9065c87852915b962cc3b4f74bd8ecb0
-SHA1: 883e4e952f6d4b5415aa915956fcefa11f3562b7
-SHA256: 5ec0e4784ea09ae5b398acd9f8adcdee6096a462c74691cd2f120c7494e51963
-SHA512: 640439ab9519ea7106e7d5aad42b1027a2451df349fe672e1adca45c92d625dba406b35fcba6a910ee99ba92ee151a45f4889411812256db6fce805424ea4718
+Size: 60012
+MD5sum: 56eb20770bffe2753994571f8f37db59
+SHA1: 9c77d119f53305c563582e023801bce6c2129389
+SHA256: 39de61d0568ecd9374c234bb1d1ee7ed33f07e9589482b1969805e889e264fdd
+SHA512: 848e1b81c072ccd6128c4d2a5b4bfa71b3957062e14c96e55519c73a6c018c43f31db3f54631907cd9fafbac22b024a45cb73810e85464294ecd0b6264869ebb
 
 Package: com.tomie.soultweak
 Name: SoulTweak
-Version: 2.2.4
+Version: 2.2.5
 Architecture: iphoneos-arm64e
 Description: SOUL 6.17-6.46 iOS tweak (arm64 + arm64e)
 Maintainer: tomie
@@ -190,31 +190,31 @@ Depends: mobilesubstrate
 Replaces: com.soulfx.souldicetweak
 Conflicts: com.soulfx.souldicetweak
 Filename: ./debs/iphoneos-arm64e/com.tomie.soultweak_iphoneos-arm64e.deb
-Size: 101916
-MD5sum: 9c59004747b6dee8a7dcb45202e6b7f0
-SHA1: acaa048b78da24c841732aec1f76bd21f9fcabb2
-SHA256: e464153cb0f0bcd8ce6ee8f0dd53c1b47946b4d1bcac3841ee498b0824ec527b
-SHA512: a412d6b30a52abc4d7db21b64d7fa7c798412980fb7b2db8317d8ffb97f56893a6004167620ab4d415a954084276510fa156da3cb54ccc9ce4f603caf9705553
+Size: 101948
+MD5sum: bbfe026067fca265546dbf306ac7912b
+SHA1: 2b428dbe957644a557e923ade38e29abe2151c90
+SHA256: c169500e5d632dd0e590fbb61deefd54f67a1745fffbfac14671fc50cc23642d
+SHA512: 374322517aee24fb50c5fbe032a6b1a9a0f5a1ffe3ace40f8de7b793aa58d6263391e3047fcd6b634044c11d75569dcf62299c9211ab28b9d1a0296c0a8c175c
 
 Package: com.tomie.termkeys
 Name: TermKeys
-Version: 2.4.2
+Version: 2.4.3
 Architecture: iphoneos-arm64e
-Description: iGhostVT 的浮动键栏：Shift、Ctrl、NL、方向键与 F1–F12
+Description: iGhostVT 的扩展键栏：Shift、Ctrl、NL、方向键与 F1–F12
 Maintainer: tomie
 Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64e/com.tomie.termkeys_iphoneos-arm64e.deb
-Size: 19600
-MD5sum: 1b0abf4400ebf61aee4a16d8a3c01973
-SHA1: 9ba77111d471265e775018490b9bb49c98de9101
-SHA256: 18d117a33fabe2ee995ac2088266ee1401af255982d922cafdc00c8c3cb972b0
-SHA512: 82dd68f35bdbbaafa49d59c40e40cb7cebe116e45ebb08ab293631feb46b5128c358791b612c164672df617505d8cf09ed8f40e4749d99a528ca6d48df792199
+Size: 17450
+MD5sum: d7e48d9d3803317a545c3e05d7b4dd42
+SHA1: a229895a7e449dcd5d01fc4ceba3c0524efd0ae9
+SHA256: b7d220e711bec5579ab5f57792ae612cd215e56b7ac1c2b66396972132d99aab
+SHA512: c059edcef84ad0891bcea7290f4435f58ce8c31fff1c3633dc376a10c69e7840ca583f55e9e2a9db2be754fbe9f7f9fa1326c934c2a1a4496c3247d446d74849
 
 Package: com.tomie.tftool
 Name: TFTool
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm64e
 Description: TestFlight 批量「停止测试」：多选列表 + 测试版/正式版安装状态
 Maintainer: tomie
@@ -222,15 +222,15 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64e/com.tomie.tftool_iphoneos-arm64e.deb
-Size: 43310
-MD5sum: d06fc601cfdfd15f80e1429b50a1a03e
-SHA1: be4313c95a4cf8e2bbad73ef23180fb4df779371
-SHA256: 83c5eb5a6636101d70d5fecd30e340e3c35d761c2679006d311110843609aada
-SHA512: 0d20b821455df8e0d0f3ad2c70cdfcec5848848e184823810cfd2f3e6c902a257003d44271f4929e863b44659028127c089a47cf92da7cd9f274b9b423424acc
+Size: 42484
+MD5sum: 07bc06c5bb985cb38980bafd47189b12
+SHA1: d76284fbc7dcc76d4dd5abd93bfefd45960911dd
+SHA256: cfa4358f56f00fd35b825f475926eef8b15ce2ceff3878c4d70a4292783d74d0
+SHA512: b64401bca6e9a6a1be18bb32302433f3441899aaf7ea12cbf43cb77cde1c1c3afef44fdd5a4852746671a6ce53ded0ee53926aa6e787c76390d7843febfc7709
 
 Package: com.tomie.trollfoolsnoads
 Name: TrollFoolsNoAds
-Version: 1.0.0
+Version: 1.0.1
 Architecture: iphoneos-arm64e
 Description: TrollFools 去广告（官方/修改版通用）
 Maintainer: tomie
@@ -238,9 +238,9 @@ Author: tomie
 Section: Tweaks
 Depends: mobilesubstrate
 Filename: ./debs/iphoneos-arm64e/com.tomie.trollfoolsnoads_iphoneos-arm64e.deb
-Size: 3348
-MD5sum: 51c9d845d87df13d7bbb5be2002762eb
-SHA1: bc0bf19ac290405a59e734a385b54462bdfbc550
-SHA256: 26934e4e325c8fdbfbf5fb57ea71cd859f44a45f5c08b51377b76139341cf01d
-SHA512: 6ec700008b49a8e9c92f74580e3aac736f242e31d5d751f0abac28deaae8b4e1f3dc657bbbf446214a4ae07548603cd9fc4954086c5befd1c7baa503db56e111
+Size: 3430
+MD5sum: 2edc15feb51b143e7f986a16b283a8f9
+SHA1: 5ea4004946dfc332de3e656bf0716e77a33fdad1
+SHA256: 3da010e63f81c801c2ce97cc734757909c071fc30d347af6d7faf00b7f7fd171
+SHA512: 96c21d09221147f5ae284ca5f8db42a06cad8d9f9f8f78b39443d770b2dcf37a04e00363e967820b57905bee8e8b56cda929e86c1b2d59e8315afee0a96b32f5
 
