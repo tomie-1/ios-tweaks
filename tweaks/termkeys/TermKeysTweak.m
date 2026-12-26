@@ -519,8 +519,8 @@ static void TKSendNewline(void) {
 
 static const CGFloat TKGlyphSize = 14.0;
 
-// Shift、Ctrl 用文字键面，五个字符在 TKButtonSize 里排不下，单独放宽。
-static const CGFloat TKModifierKeyWidth = 56.0;
+// Ctrl、Home、End 共用同一宽度，Shift 多一个字符，单独放宽。
+static const CGFloat TKTextKeyWidth = 44.0;
 
 // SF Symbol 各自带有不同的边界框：`arrow.up` 窄而高，`arrow.left` 宽而扁。
 // 按同一字号渲染出来墨迹差别明显，所以这里先取图、再按长边
@@ -646,7 +646,7 @@ static TKKeyButton *TKMakeButton(NSString *title, CGFloat width, UIFont *font) {
 static TKKeyButton *TKMakeModifierButton(TKModifierKind kind,
                                          NSString *title,
                                          CGFloat width) {
-    TKKeyButton *button = TKMakeButton(title, MAX(width, TKModifierKeyWidth), TKModifierFont());
+    TKKeyButton *button = TKMakeButton(title, width, TKModifierFont());
     button.accessibilityLabel = title;
     button.accessibilityHint = @"单击一次生效，双击锁定";
 
@@ -696,14 +696,6 @@ static TKKeyButton *TKMakeModifierButton(TKModifierKind kind,
     // 单例持有回调；用弱引用让它随按键一起释放。
     controller.onChange = refresh;
     return button;
-}
-
-static TKKeyButton *TKMakeShiftButton(CGFloat width) {
-    return TKMakeModifierButton(TKModifierKindShift, @"Shift", width);
-}
-
-static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
-    return TKMakeModifierButton(TKModifierKindCtrl, @"Ctrl", width);
 }
 
 #pragma mark - 键栏
@@ -801,8 +793,8 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
         [functionStack.heightAnchor constraintEqualToConstant:TKButtonSize],
     ]];
 
-    [topStack addArrangedSubview:TKMakeShiftButton(TKButtonSize)];
-    [topStack addArrangedSubview:TKMakeCtrlButton(TKButtonSize)];
+    [topStack addArrangedSubview:TKMakeModifierButton(TKModifierKindShift, @"Shift", 56.0)];
+    [topStack addArrangedSubview:TKMakeModifierButton(TKModifierKindCtrl, @"Ctrl", TKTextKeyWidth)];
 
     TKKeyButton *newline = TKMakeButton(@"NL", TKButtonSize, TKKeyFont());
     newline.accessibilityLabel = @"NL";
@@ -811,11 +803,11 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
     };
     [topStack addArrangedSubview:newline];
 
-    TKKeyButton *home = TKMakeButton(@"Home", 44.0, TKKeyFont());
+    TKKeyButton *home = TKMakeButton(@"Home", TKTextKeyWidth, TKKeyFont());
     home.onTap = ^{ TKSendNavigationKey('H'); };
     [topStack addArrangedSubview:home];
 
-    TKKeyButton *end = TKMakeButton(@"End", 40.0, TKKeyFont());
+    TKKeyButton *end = TKMakeButton(@"End", TKTextKeyWidth, TKKeyFont());
     end.onTap = ^{ TKSendNavigationKey('F'); };
     [topStack addArrangedSubview:end];
 
