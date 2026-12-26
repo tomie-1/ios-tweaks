@@ -133,3 +133,11 @@ makedeb iphoneos-arm64e "/Library/MobileSubstrate/DynamicLibraries"
 
 echo "[*] done -> $OUT"
 ls -l "$OUT"
+
+# 按实际包版本附上验证项和回退链接，避免后续版本沿用旧说明。
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" && -f "$TWEAK_DIR/notes/$VERSION.md" ]]; then
+  {
+    printf '### %s %s\n\n' "$PKG_NAME" "$VERSION"
+    cat "$TWEAK_DIR/notes/$VERSION.md"
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
