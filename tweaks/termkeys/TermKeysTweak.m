@@ -1,5 +1,5 @@
 //
-//  TermKeysTweak.m — 给终端类 App 增补 Shift、Ctrl、NL 和 F1–F12。
+//  TermKeysTweak.m — 给终端类 App 增补 Shift、Ctrl、NL、Home、End 和 F1–F12。
 //
 //  系统键盘没有 Shift/Ctrl 和 F 键，键盘扩展也无法向宿主传递硬件修饰键状态。
 //  所以插件自己画一条键栏，按键不走文本插入，而是调用终端自己的按键入口
@@ -30,7 +30,7 @@
 static const CGFloat TKRowHeight = 40.0;
 static const CGFloat TKRowGap = 4.0;
 static const CGFloat TKBarPadding = 4.0;
-// 两行固定：上面 F1–F12，下面 Shift/Ctrl/NL/方向键。高度不随状态变化。
+// 两行固定：上面 F1–F12，下面 Shift/Ctrl/NL/Home/End/方向键。高度不随状态变化。
 static const CGFloat TKBarHeight = TKRowHeight * 2 + TKRowGap + TKBarPadding * 2;
 static const CGFloat TKButtonSize = 36.0;
 static const CGFloat TKButtonSpacing = 8.0;
@@ -137,6 +137,8 @@ static UIControl *TKFindControl(UIView *view, NSString *accessibilityLabel) {
 enum {
     TKKeyJ = 28,
     TKKeyTab = 63,
+    TKKeyEnd = 68,
+    TKKeyHome = 70,
     TKKeyDown = 74,
     TKKeyLeft = 75,
     TKKeyRight = 76,
@@ -466,7 +468,7 @@ static unsigned TKXtermModifierParameter(uint32_t modifiers) {
 
 #pragma mark - 按键发送
 
-static void TKSendArrow(unichar final) {
+static void TKSendNavigationKey(unichar final) {
     uint32_t modifiers = TKConsumeModifiers();
     uint8_t nativeKey = 0;
     switch (final) {
@@ -474,6 +476,8 @@ static void TKSendArrow(unichar final) {
         case 'B': nativeKey = TKKeyDown; break;
         case 'C': nativeKey = TKKeyRight; break;
         case 'D': nativeKey = TKKeyLeft; break;
+        case 'H': nativeKey = TKKeyHome; break;
+        case 'F': nativeKey = TKKeyEnd; break;
         default: break;
     }
     if (nativeKey && TKTryNativeKey(nativeKey, modifiers)) {
@@ -734,7 +738,9 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
     topStack.translatesAutoresizingMaskIntoConstraints = NO;
     topStack.axis = UILayoutConstraintAxisHorizontal;
     topStack.alignment = UIStackViewAlignmentCenter;
-    topStack.spacing = TKButtonSpacing;
+    // 428pt 竖屏容纳九个键，宽屏均分剩余间距，窄屏仍可横滑。
+    topStack.distribution = UIStackViewDistributionEqualSpacing;
+    topStack.spacing = 4.0;
     [topScroll addSubview:topStack];
 
     // 上面这行：只有 F1–F12。放不下一屏，可以真正横向滚动。
@@ -805,9 +811,13 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
     };
     [topStack addArrangedSubview:newline];
 
-    UIView *spacer = [[UIView alloc] initWithFrame:CGRectZero];
-    [spacer.widthAnchor constraintGreaterThanOrEqualToConstant:0].active = YES;
-    [topStack addArrangedSubview:spacer];
+    TKKeyButton *home = TKMakeButton(@"Home", 44.0, TKKeyFont());
+    home.onTap = ^{ TKSendNavigationKey('H'); };
+    [topStack addArrangedSubview:home];
+
+    TKKeyButton *end = TKMakeButton(@"End", 40.0, TKKeyFont());
+    end.onTap = ^{ TKSendNavigationKey('F'); };
+    [topStack addArrangedSubview:end];
 
     static NSString *const arrowSymbols[] = {@"arrowtriangle.left.fill", @"arrowtriangle.up.fill",
                                              @"arrowtriangle.down.fill", @"arrowtriangle.right.fill"};
@@ -825,7 +835,7 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
         }
         arrow.accessibilityLabel = arrowTitles[index];
         arrow.onTap = ^{
-            TKSendArrow(final);
+            TKSendNavigationKey(final);
         };
         arrow.onRepeat = arrow.onTap;
         [arrow tk_enableRepeat];
