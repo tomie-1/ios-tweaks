@@ -151,6 +151,11 @@ jobs:
       - name: Short sha
         id: vars
         run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Test LoonBatch drag ordering
+        if: matrix.tweak == 'loonbatch'
+        run: |
+          clang -std=c11 -Wall -Wextra -Werror tweaks/loonbatch/tests/drag_order.c -o "$RUNNER_TEMP/drag_order"
+          "$RUNNER_TEMP/drag_order"
       - name: Build ${{ matrix.tweak }}
         run: |
           set -euo pipefail

@@ -1,4 +1,5 @@
 %config(generator=internal);
+#import "DragOrder.h"
 //
 //  LoonBatchTweak.x — Loon 插件/规则批量管理
 //  在每个列表页右下角加「批量」按钮，打开自建多选页，读取当前配置的模型后批量处理。
@@ -1187,7 +1188,10 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 @property (nonatomic, strong) UILabel *toastLabel;
 @property (nonatomic, strong) NSArray *dragGroup;
 @property (nonatomic, assign) NSInteger dragSection;
-@property (nonatomic, assign) NSInteger dragInsertRow;
+@property (nonatomic) NSInteger dragSourceRow;
+@property (nonatomic) NSInteger dragTargetRow;
+@property (nonatomic, copy) NSArray<NSNumber *> *dragSlots;
+@property (nonatomic, copy) NSArray *dragSnapshot;
 @property (nonatomic, assign) CGPoint dragViewPoint;
 @property (nonatomic, assign) CGPoint dragStartViewPoint;
 @property (nonatomic, assign) BOOL dragMoved;
@@ -1911,9 +1915,34 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         } else {
             [group addObject:item];
         }
+        NSString *kind = self.sections[ip.section][@"kind"];
+        LNDCConfigModel *config = configForHost(self.host);
+        if (!config) return;
+        NSArray *full = [[self itemsForKind:kind config:config] copy];
+        NSHashTable *moving = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
+        for (id x in group) [moving addObject:x];
+        NSMutableData *storage = [NSMutableData dataWithLength:items.count * sizeof(LNDragRow)];
+        LNDragRow *rows = storage.mutableBytes;
+        NSUInteger visible = 0, moved = 0;
+        for (NSUInteger i = 0; i < full.count; i++) {
+            BOOL picked = [moving containsObject:full[i]];
+            if (picked) moved++;
+            if (visible < items.count && full[i] == items[visible]) {
+                rows[visible++] = (LNDragRow){i, picked, 0};
+            }
+        }
+        if (visible != items.count || moved != group.count ||
+            !LNPlanDrag(rows, visible, ip.row, full.count)) {
+            [self reloadData];
+            return;
+        }
+        NSMutableArray *slots = [NSMutableArray arrayWithCapacity:visible];
+        for (NSUInteger i = 0; i < visible; i++) [slots addObject:@(rows[i].slot)];
+        self.dragSlots = slots;
+        self.dragSnapshot = full;
         self.dragGroup = group;
         self.dragSection = ip.section;
-        self.dragInsertRow = ip.row;
+        self.dragSourceRow = self.dragTargetRow = ip.row;
         self.dragViewPoint = vp;
         self.dragStartViewPoint = vp;
         self.dragMoved = NO;
@@ -1925,6 +1954,8 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         if (!self.dragMoved && hypot(dx, dy) > 8) self.dragMoved = YES;
         [self updateCustomDrag];
     } else if (g.state == UIGestureRecognizerStateEnded) {
+        self.dragViewPoint = vp;
+        [self updateCustomDrag];
         [self endCustomDrag:YES];
     } else if (g.state == UIGestureRecognizerStateCancelled || g.state == UIGestureRecognizerStateFailed) {
         [self endCustomDrag:NO];
@@ -2024,50 +2055,35 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     }
     if (self.dragMoved) {
         CGPoint tp = [host convertPoint:vp toView:self.tableView];
-        NSInteger row = [self insertionRowForTablePoint:tp];
-        if (row != self.dragInsertRow) {
-            self.dragInsertRow = row;
+        tp.x = CGRectGetMidX(self.tableView.bounds);
+        NSIndexPath *hit = [self.tableView indexPathForRowAtPoint:tp];
+        NSInteger row;
+        if (hit && hit.section == self.dragSection) {
+            row = hit.row;
+        } else {
+            CGRect first = [self.tableView rectForRowAtIndexPath:
+                [NSIndexPath indexPathForRow:0 inSection:self.dragSection]];
+            row = tp.y < CGRectGetMinY(first) ? 0 : (NSInteger)self.dragSlots.count - 1;
+        }
+        if (row < 0 || row >= (NSInteger)self.dragSlots.count) return;
+        if (![self.dragSlots[row] isEqualToNumber:self.dragSlots[self.dragTargetRow]]) {
             UISelectionFeedbackGenerator *sf = [[UISelectionFeedbackGenerator alloc] init];
             [sf selectionChanged];
         }
+        self.dragTargetRow = row;
     }
     [self updateDropIndicator];
 }
 
-- (NSInteger)insertionRowForTablePoint:(CGPoint)p {
-    NSArray *items = [self itemsForSection:self.dragSection];
-    if (!items.count) return 0;
-    CGRect first = [self.tableView rectForRowAtIndexPath:
-        [NSIndexPath indexPathForRow:0 inSection:self.dragSection]];
-    CGRect last = [self.tableView rectForRowAtIndexPath:
-        [NSIndexPath indexPathForRow:(NSInteger)items.count - 1 inSection:self.dragSection]];
-    if (p.y <= CGRectGetMinY(first)) return 0;
-    if (p.y >= CGRectGetMaxY(last)) return (NSInteger)items.count;
-    for (NSInteger i = 0; i < (NSInteger)items.count; i++) {
-        CGRect r = [self.tableView rectForRowAtIndexPath:
-            [NSIndexPath indexPathForRow:i inSection:self.dragSection]];
-        if (p.y < CGRectGetMaxY(r)) return (p.y > CGRectGetMidY(r)) ? i + 1 : i;
-    }
-    return (NSInteger)items.count;
-}
-
 - (void)updateDropIndicator {
-    NSArray *items = [self itemsForSection:self.dragSection];
-    if (!self.dragMoved || !items.count || !self.dropIndicator) {
+    if (!self.dragMoved || !self.dragSlots.count || !self.dropIndicator ||
+        (self.dragGroup.count == 1 && self.dragTargetRow == self.dragSourceRow)) {
         self.dropIndicator.hidden = YES;
         return;
     }
-    CGFloat y;
-    if (self.dragInsertRow <= 0) {
-        y = CGRectGetMinY([self.tableView rectForRowAtIndexPath:
-            [NSIndexPath indexPathForRow:0 inSection:self.dragSection]]);
-    } else if (self.dragInsertRow >= (NSInteger)items.count) {
-        y = CGRectGetMaxY([self.tableView rectForRowAtIndexPath:
-            [NSIndexPath indexPathForRow:(NSInteger)items.count - 1 inSection:self.dragSection]]);
-    } else {
-        y = CGRectGetMinY([self.tableView rectForRowAtIndexPath:
-            [NSIndexPath indexPathForRow:self.dragInsertRow inSection:self.dragSection]]);
-    }
+    CGRect rect = [self.tableView rectForRowAtIndexPath:
+        [NSIndexPath indexPathForRow:self.dragTargetRow inSection:self.dragSection]];
+    CGFloat y = self.dragTargetRow > self.dragSourceRow ? CGRectGetMaxY(rect) : CGRectGetMinY(rect);
     self.dropIndicator.frame = CGRectMake(16, y - 1, self.tableView.bounds.size.width - 32, 2);
     self.dropIndicator.hidden = NO;
     [self.tableView bringSubviewToFront:self.dropIndicator];
@@ -2104,51 +2120,33 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     for (NSIndexPath *ip in self.tableView.indexPathsForVisibleRows) {
         setCellDimmed([self.tableView cellForRowAtIndexPath:ip], NO);
     }
+    BOOL moved = self.dragMoved;
     self.dragMoved = NO;
     NSArray *group = self.dragGroup;
-    NSInteger section = self.dragSection;
-    NSInteger insertRow = self.dragInsertRow;
+    NSArray *old = self.dragSnapshot;
+    NSNumber *slot = group.count ? self.dragSlots[self.dragTargetRow] : nil;
     self.dragGroup = nil;
-    if (!commit || group.count == 0) return;
-    NSArray *old = [self itemsForSection:section];
-    if (!old.count) return;
-    NSMutableArray *rest = [NSMutableArray array];
-    NSInteger insertIndex = 0;
-    for (NSInteger i = 0; i < (NSInteger)old.count; i++) {
-        id x = old[(NSUInteger)i];
-        if (ptrContains(group, x)) continue;
-        if (i < insertRow) insertIndex++;
-        [rest addObject:x];
-    }
-    if (insertIndex > (NSInteger)rest.count) insertIndex = (NSInteger)rest.count;
-    [rest insertObjects:group atIndexes:[NSIndexSet indexSetWithIndexesInRange:
-        NSMakeRange((NSUInteger)insertIndex, group.count)]];
-    if (samePtrOrder(old, rest)) return;
-    [self applyReorder:rest inSection:section];
-}
+    self.dragSlots = nil;
+    self.dragSnapshot = nil;
+    if (!commit || !moved || !slot || !old.count) return;
 
-- (void)applyReorder:(NSArray *)items inSection:(NSInteger)section {
+    NSString *kind = self.sections[self.dragSection][@"kind"];
     LNDCConfigModel *config = configForHost(self.host);
-    if (!config) return;
-    NSString *kind = (section >= 0 && section < (NSInteger)self.sections.count)
-        ? self.sections[(NSUInteger)section][@"kind"] : nil;
-    if (!kind.length) return;
-    NSArray *full = [self itemsForKind:kind config:config];
-    NSArray *target = items;
-    if (full.count != items.count) {
-        // 筛选只改可见顺序时，把新顺序填回原数组中对应的可见位置，
-        // 隐藏项仍留在原位，不能被这次排序顺手删掉或挤乱。
-        NSMutableArray *merged = [full mutableCopy];
-        NSUInteger next = 0;
-        for (NSUInteger i = 0; i < full.count; i++) {
-            if (![self itemMatchesCurrentFilter:full[i]]) continue;
-            if (next >= items.count) return;
-            merged[i] = items[next++];
-        }
-        if (next != items.count) return;
-        target = merged;
+    if (!config || !samePtrOrder(old, [self itemsForKind:kind config:config])) {
+        [self reloadData];
+        [self showResult:@"列表已变化，请重新拖动" ok:NO];
+        return;
     }
-    NSArray *old = [self itemsForKind:kind config:config];
+    NSMutableArray *target = [NSMutableArray arrayWithCapacity:old.count];
+    NSUInteger next = 0;
+    for (id item in old) {
+        if (next < group.count && item == group[next]) next++;
+        else [target addObject:item];
+    }
+    if (next != group.count || slot.unsignedIntegerValue > target.count) return;
+    NSIndexSet *range = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(slot.unsignedIntegerValue, group.count)];
+    [target insertObjects:group atIndexes:range];
+    if (samePtrOrder(old, target)) return;
     BOOL native = nativeConfigSaveAvailable(config);
     NSMutableArray *parserSnapshot = native ? [configParserConfigs() mutableCopy] : nil;
     assignItemsForKind(config, kind, target);
