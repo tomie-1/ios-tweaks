@@ -228,32 +228,26 @@ static void SoulInstallVideoWatermarkHooks(void) {
 
 #pragma mark - 关闭匹配背景音乐（SOMatchMusicManager）
 
-static void (*gOrigBgmA)(id, SEL, id, BOOL, BOOL);
-static void (*gOrigBgmB)(id, SEL, id, BOOL, BOOL, BOOL);
-static void (*gOrigBgmOpen)(id, SEL);
-
-static void SoulHookBgmA(id s, SEL c, id url, BOOL loop, BOOL skip) {
+%group SoulMusic
+%hook SOMatchMusicManager
+- (void)playWithMusicURL:(id)url loop:(BOOL)loop skipCheckMute:(BOOL)skip {
     if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked A"); return; }
-    if (gOrigBgmA) gOrigBgmA(s, c, url, loop, skip);
+    %orig;
 }
-static void SoulHookBgmB(id s, SEL c, id url, BOOL busy, BOOL loop, BOOL skip) {
+- (void)playWithMusicURL:(id)url checkMediaIsBusying:(BOOL)busy loop:(BOOL)loop skipCheckMute:(BOOL)skip {
     if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked B"); return; }
-    if (gOrigBgmB) gOrigBgmB(s, c, url, busy, loop, skip);
+    %orig;
 }
-static void SoulHookBgmOpen(id s, SEL c) {
+- (void)openMusic {
     if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked openMusic"); return; }
-    if (gOrigBgmOpen) gOrigBgmOpen(s, c);
+    %orig;
 }
+%end
+%end
 
 static void SoulInstallBgmHooks(void) {
-    Class cls = objc_getClass("SOMatchMusicManager");
-    if (!cls) { SoulLog(@"match music class not found"); return; }
-    SoulInstallMethodHook(cls, NSSelectorFromString(@"playWithMusicURL:loop:skipCheckMute:"),
-                          (IMP)SoulHookBgmA, (IMP *)&gOrigBgmA);
-    SoulInstallMethodHook(cls, NSSelectorFromString(@"playWithMusicURL:checkMediaIsBusying:loop:skipCheckMute:"),
-                          (IMP)SoulHookBgmB, (IMP *)&gOrigBgmB);
-    SoulInstallMethodHook(cls, NSSelectorFromString(@"openMusic"),
-                          (IMP)SoulHookBgmOpen, (IMP *)&gOrigBgmOpen);
+    if (!objc_getClass("SOMatchMusicManager")) { SoulLog(@"match music class not found"); return; }
+    %init(SoulMusic);
     SoulLog(@"match bgm hooks installed");
 }
 
@@ -1666,8 +1660,7 @@ static BOOL SoulInstallAutoVoiceHooks(void) {
     return NO;
 }
 
-__attribute__((constructor))
-static void SoulTweakInit(void) {
+%ctor {
     if (!SoulSkipGroup(@"dice")) {
         Class sender = objc_getClass("SOPCMessageSender");
         if (sender) {

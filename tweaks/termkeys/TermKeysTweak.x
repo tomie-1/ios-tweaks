@@ -1080,8 +1080,7 @@ static BOOL TKInstallIGhostHooks(void) {
 
 #pragma mark - 入口
 
-__attribute__((constructor))
-static void TermKeysInit(void) {
+%ctor {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
         if (![bundleID isEqualToString:@"wiki.qaq.iGhostVT"]) {

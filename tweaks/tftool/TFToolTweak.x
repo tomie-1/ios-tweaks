@@ -191,10 +191,6 @@ static NSMutableDictionary<NSString *, UIImage *> *gNativeIcons;   // 原生图�
 
 %end
 
-static void tftoolInstallHooks(void) {
-    %init(TFTool);
-}
-
 #pragma mark - 数据
 
 static id tftoolSessionContext(void);   // 前置声明
@@ -324,8 +320,7 @@ static id tftoolInviteManager(void) {
         Class cls = objc_getClass("OASInviteManager");
         if (cm && cls) {
             id nm = call0(cm, @"networkManager");
-            typedef id (*InitMgrFn)(id, SEL, id, id);
-            m = ((InitMgrFn)objc_msgSend)([cls alloc], sel_registerName("initWithAppCatalogManager:networkManager:"), cm, nm);
+            m = [(OASInviteManager *)[cls alloc] initWithAppCatalogManager:cm networkManager:nm];
             if (m) { gInviteMgr = (OASInviteManager *)m; LOG(@"[mgr] 自建 %p (cm=%p nm=%p)", m, cm, nm); return m; }
         }
         LOG(@"[mgr] 拿不到 OASInviteManager (cm=%p)", cm);
@@ -1537,7 +1532,7 @@ static void tftoolAttachButton(void) {
     } @catch (NSException *e) { LOG(@"[ui] ex %@ %@", e.name, e.reason); }
 }
 
-__attribute__((constructor)) static void tftool_init(void) {
+%ctor {
     @try {
         LOG(@"=== TFTool 6.1 loaded in %@ ===", [NSBundle mainBundle].bundleIdentifier);
         if ([[NSFileManager defaultManager] fileExistsAtPath:docPath(@"tftool.off")]) {
@@ -1545,7 +1540,7 @@ __attribute__((constructor)) static void tftool_init(void) {
             return;
         }
         tftoolRemoveLegacyFabPosition();
-        tftoolInstallHooks();
+        %init(TFTool);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             tftoolAttachButton();
         });
