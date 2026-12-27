@@ -1,5 +1,6 @@
+%config(generator=internal);
 //
-//  LoonBatchTweak.m — Loon 插件/规则批量管理
+//  LoonBatchTweak.x — Loon 插件/规则批量管理
 //  在每个列表页右下角加「批量」按钮，打开自建多选页，读取当前配置的模型后批量处理。
 //
 
@@ -416,21 +417,23 @@ static NSString *nodeSubtitle(id n) {
     return [a componentsJoinedByString:@" · "];
 }
 
+@protocol LNSharedManager
++ (id)shareInstance;
+@end
+
 static id dataManager(void) {
     Class c = NSClassFromString(@"DataManager");
     if (!c) return nil;
-    return ((id (*)(id, SEL))objc_msgSend)(c, sel_registerName("shareInstance"));
+    return [(Class<LNSharedManager>)c shareInstance];
 }
 static id ruleManager(void) {
     Class c = NSClassFromString(@"RuleArchieveManager");
     if (!c) return nil;
-    return ((id (*)(id, SEL))objc_msgSend)(c, sel_registerName("shareInstance"));
+    return [(Class<LNSharedManager>)c shareInstance];
 }
 
 static LNDCConfigModel *currentConfig(void) {
-    Class dmc = NSClassFromString(@"DataManager");
-    if (!dmc) return nil;
-    id dm = ((id (*)(id, SEL))objc_msgSend)(dmc, sel_registerName("shareInstance"));
+    id dm = dataManager();
     id c = msg0(dm, @"currentConfigModel");
     return [c isKindOfClass:NSClassFromString(@"DCConfigModel")] ? c : nil;
 }
@@ -2853,23 +2856,20 @@ static void hookViewDidLayoutSubviews(Class c) {
     method_setImplementation(m, repl);
 }
 
-__attribute__((constructor)) static void init(void) {
+%hook UIViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    [[LNBLShared shared] installOn:self];
+}
+%end
+
+%ctor {
     @try {
         LBL(@"=== LoonBatch loaded ===");
         LNDCConfigModel *cfg = currentConfig();
         LBL(@"启动配置 %@ plugins=%lu local=%lu remote=%lu", NSStringFromClass([cfg class]),
             (unsigned long)[cfg.plugins count], (unsigned long)[cfg.localRule count], (unsigned long)[cfg.remoteRules count]);
-        Class base = [UIViewController class];
-        SEL baseSel = sel_registerName("viewDidAppear:");
-        Method m = class_getInstanceMethod(base, baseSel);
-        if (m) {
-            IMP old = method_getImplementation(m);
-            IMP repl = imp_implementationWithBlock(^(id recv, BOOL animated) {
-                ((void (*)(id, SEL, BOOL))old)(recv, baseSel, animated);
-                [[LNBLShared shared] installOn:recv];
-            });
-            method_setImplementation(m, repl);
-        }
+        %init;
         hookViewDidAppear(NSClassFromString(@"PluginListVC"));
         hookViewDidAppear(NSClassFromString(@"_TtC4Loon17PluginListSwiftVC"));
         hookViewDidAppear(NSClassFromString(@"AllRulesVC"));

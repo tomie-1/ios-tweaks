@@ -1,5 +1,6 @@
+%config(generator=internal);
 //
-//  SoulTweak.m  — SOUL 助手（越狱 dylib）
+//  SoulTweak.x  — SOUL 助手（越狱 dylib）
 //  纯 Objective-C 运行时 hook，无 Substrate 依赖。
 //
 
@@ -269,7 +270,7 @@ static NSString *SoulWebURL(id vc) {
     return nil;
 }
 
-static void (*gOrigWebDidAppear)(id, SEL, BOOL);
+
 
 static void (*gOrigTabBarDidAppear)(id, SEL, BOOL);
 
@@ -301,8 +302,10 @@ static BOOL SoulInstallTabBarEntryHooks(void) {
     return gOrigTabBarDidAppear != NULL;
 }
 
-static void SoulHookWebDidAppear(id self, SEL _cmd, BOOL animated) {
-    if (gOrigWebDidAppear) gOrigWebDidAppear(self, _cmd, animated);
+%group SoulWeb
+%hook SOWebViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
     NSString *url = SoulWebURL(self);
     SoulLog(@"web appear");
     NSString *path = url.lowercaseString;
@@ -313,6 +316,8 @@ static void SoulHookWebDidAppear(id self, SEL _cmd, BOOL animated) {
     }
 
 }
+%end
+%end
 
 #pragma mark - 安装
 
@@ -1638,20 +1643,22 @@ static void SoulMaybeAutoVoiceText(id cell, id layout) {
     SoulVoiceAutoRetry(cell, layout, mid, 0);
 }
 
-static void (*gOrigAudioUpdateUI)(id, SEL, id);
-static void SoulHookAudioUpdateUI(id self, SEL _cmd, id model) {
-    if (gOrigAudioUpdateUI) gOrigAudioUpdateUI(self, _cmd, model);
+%group SoulAudio
+%hook SOChatAudioMessageTableViewCell
+- (void)updateSubclassingUIWithChatMessageModel:(id)model {
+    %orig;
     SoulMaybeAutoVoiceText(self, model);
 }
+%end
+%end
 
 static BOOL gAutoVoiceDone = NO;
 static BOOL SoulInstallAutoVoiceHooks(void) {
     if (gAutoVoiceDone) return YES;
     Class cell = objc_getClass("SOChatAudioMessageTableViewCell");
     if (cell) {
-        SoulInstallMethodHook(cell, NSSelectorFromString(@"updateSubclassingUIWithChatMessageModel:"),
-                              (IMP)SoulHookAudioUpdateUI, (IMP *)&gOrigAudioUpdateUI);
-        if (!gOrigAudioUpdateUI) return NO;
+        if (!class_getInstanceMethod(cell, @selector(updateSubclassingUIWithChatMessageModel:))) return NO;
+        %init(SoulAudio);
         gAutoVoiceDone = YES;
         SoulLog(@"voice-text: audio-cell hook installed");
         return YES;
@@ -1674,8 +1681,7 @@ static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"web")) {
         Class webvc = objc_getClass("SOWebViewController");
         if (webvc) {
-            SoulInstallMethodHook(webvc, NSSelectorFromString(@"viewDidAppear:"),
-                                  (IMP)SoulHookWebDidAppear, (IMP *)&gOrigWebDidAppear);
+            %init(SoulWeb);
         }
         SoulRetryInstall(^BOOL{ return SoulInstallTabBarEntryHooks(); }, 20);
     }

@@ -1,3 +1,4 @@
+%config(generator=internal);
 // TFTool —— TestFlight 批量“停止测试”
 // 设计：不改 App 的窗口层级，只在 App 现有窗口上挂一个小按钮；
 //       点开以 modal 方式呈现自建的多选列表；执行时调用 TestFlight 内部退订接口。
@@ -102,9 +103,6 @@ static NSString *tftoolAppPickKey(id app) {
 static id gNewestList;
 static OASInviteManager *gInviteMgr;
 
-static IMP gOrigInitWithSessionContext, gOrigInitWithAppCatalogManager, gOrigSections, gOrigAppsInSection;
-static IMP gOrigInviteInit;
-static IMP gOrigUnsubWC, gOrigUnsubPlain, gOrigMgrUnsubWC, gOrigMgrUnsubPlain;
 
 static void tftoolRememberList(id list) {
     @try {
@@ -115,55 +113,63 @@ static void tftoolRememberList(id list) {
 }
 static id tftoolNewestList(void) { return gNewestList; }
 
-static id tftool_initWithSessionContext(id self, SEL _cmd, id ctx) {
-    id r = ((id (*)(id, SEL, id))gOrigInitWithSessionContext)(self, _cmd, ctx);
-    tftoolRememberList(r);
-    return r;
-}
-static id tftool_initWithAppCatalogManager(id self, SEL _cmd, id mgr) {
-    id r = ((id (*)(id, SEL, id))gOrigInitWithAppCatalogManager)(self, _cmd, mgr);
-    tftoolRememberList(r);
-    return r;
-}
-static NSArray *tftool_sections(id self, SEL _cmd) {
-    NSArray *r = ((NSArray *(*)(id, SEL))gOrigSections)(self, _cmd);
-    tftoolRememberList(self);
-    return r;
-}
-static NSArray *tftool_appsInSection(id self, SEL _cmd, NSUInteger section) {
-    NSArray *r = ((NSArray *(*)(id, SEL, NSUInteger))gOrigAppsInSection)(self, _cmd, section);
-    tftoolRememberList(self);
-    return r;
-}
-static id tftool_initInviteManager(id self, SEL _cmd, id a1, id a2) {
-    id r = ((id (*)(id, SEL, id, id))gOrigInviteInit)(self, _cmd, a1, a2);
-    if (r) { gInviteMgr = (OASInviteManager *)r; LOG(@"[capture] OASInviteManager %p", r); }
-    return r;
-}
-// 诊断：记录 App 自身“停止测试”走的路径（原样放行）
-static void tftool_unsubWC(id self, SEL _cmd, void (^c)(void)) {
-    LOG(@"[manual] OASAppContext %p unsubscribeWithCompletion: name=%@ bundle=%@", self, strOf(self, @"name"), strOf(self, @"bundleID"));
-    ((void (*)(id, SEL, id))gOrigUnsubWC)(self, _cmd, c);
-}
-static void tftool_unsubPlain(id self, SEL _cmd) {
-    LOG(@"[manual] OASAppContext %p unsubscribe name=%@ bundle=%@", self, strOf(self, @"name"), strOf(self, @"bundleID"));
-    ((void (*)(id, SEL))gOrigUnsubPlain)(self, _cmd);
-}
-static void tftool_mgrUnsubWC(id self, SEL _cmd, id app, void (^c)(void)) {
-    LOG(@"[manual] OASInviteManager %p unsubscribeFromApp:%@ bundle=%@ withCompletion:", self, strOf(app, @"name"), strOf(app, @"bundleID"));
-    ((void (*)(id, SEL, id, id))gOrigMgrUnsubWC)(self, _cmd, app, c);
-}
-static void tftool_mgrUnsubPlain(id self, SEL _cmd, id app) {
-    LOG(@"[manual] OASInviteManager %p unsubscribeFromApp:%@ bundle=%@", self, strOf(app, @"name"), strOf(app, @"bundleID"));
-    ((void (*)(id, SEL, id))gOrigMgrUnsubPlain)(self, _cmd, app);
-}
-// 注：不再 hook OASAppContext 的初始化（列表每行都会创建，写日志太重）
-
 static NSSet *gInstalledBundleIDs;                 // 设备上已安装（任意版本）
 static NSMutableSet *gBetaInstalledBundleIDs;      // TestFlight 测试版已安装
 static NSMutableDictionary<NSString *, UIImage *> *gNativeIcons;   // 原生图标服务交回的图（URL -> image）
-static IMP gOrigIconDone;
-static void tftool_iconDone(id self, SEL _cmd, id url, NSUInteger type, id img, id err) {
+
+%group TFTool
+%hook OASAppList
+- (id)initWithSessionContext:(id)ctx {
+    id r = %orig;
+    tftoolRememberList(r);
+    return r;
+}
+- (id)initWithAppCatalogManager:(id)mgr {
+    id r = %orig;
+    tftoolRememberList(r);
+    return r;
+}
+- (NSArray *)sections {
+    NSArray *r = %orig;
+    tftoolRememberList(self);
+    return r;
+}
+- (NSArray *)appsInSection:(NSUInteger)section {
+    NSArray *r = %orig;
+    tftoolRememberList(self);
+    return r;
+}
+%end
+
+%hook OASInviteManager
+- (id)initWithAppCatalogManager:(id)a1 networkManager:(id)a2 {
+    id r = %orig;
+    if (r) { gInviteMgr = (OASInviteManager *)r; LOG(@"[capture] OASInviteManager %p", r); }
+    return r;
+}
+- (void)unsubscribeFromApp:(id)app withCompletion:(void (^)(void))c {
+    LOG(@"[manual] OASInviteManager %p unsubscribeFromApp:%@ bundle=%@ withCompletion:", self, strOf(app, @"name"), strOf(app, @"bundleID"));
+    %orig;
+}
+- (void)unsubscribeFromApp:(id)app {
+    LOG(@"[manual] OASInviteManager %p unsubscribeFromApp:%@ bundle=%@", self, strOf(app, @"name"), strOf(app, @"bundleID"));
+    %orig;
+}
+%end
+
+%hook OASAppContext
+- (void)unsubscribeWithCompletion:(void (^)(void))c {
+    LOG(@"[manual] OASAppContext %p unsubscribeWithCompletion: name=%@ bundle=%@", self, strOf(self, @"name"), strOf(self, @"bundleID"));
+    %orig;
+}
+- (void)unsubscribe {
+    LOG(@"[manual] OASAppContext %p unsubscribe name=%@ bundle=%@", self, strOf(self, @"name"), strOf(self, @"bundleID"));
+    %orig;
+}
+%end
+
+%hook OASIconURLImageView
+- (void)taskCompletedForURL:(id)url iconType:(NSUInteger)type withImage:(id)img error:(id)err {
     @try {
         if (img && [img isKindOfClass:[UIImage class]]) {
             if (!gNativeIcons) gNativeIcons = [NSMutableDictionary dictionary];
@@ -179,35 +185,14 @@ static void tftool_iconDone(id self, SEL _cmd, id url, NSUInteger type, id img, 
             }
         }
     } @catch (NSException *e) {}
-    ((void (*)(id, SEL, id, NSUInteger, id, id))gOrigIconDone)(self, _cmd, url, type, img, err);
+    %orig;
 }
+%end
+
+%end
 
 static void tftoolInstallHooks(void) {
-    Class c = objc_getClass("OASAppList"), ic = objc_getClass("OASInviteManager"), ac = objc_getClass("OASAppContext");
-    Method m;
-    if (c && (m = class_getInstanceMethod(c, sel_registerName("initWithSessionContext:")))) {
-        gOrigInitWithSessionContext = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_initWithSessionContext); }
-    if (c && (m = class_getInstanceMethod(c, sel_registerName("initWithAppCatalogManager:")))) {
-        gOrigInitWithAppCatalogManager = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_initWithAppCatalogManager); }
-    if (c && (m = class_getInstanceMethod(c, sel_registerName("sections")))) {
-        gOrigSections = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_sections); }
-    if (c && (m = class_getInstanceMethod(c, sel_registerName("appsInSection:")))) {
-        gOrigAppsInSection = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_appsInSection); }
-    if (ic && (m = class_getInstanceMethod(ic, sel_registerName("initWithAppCatalogManager:networkManager:")))) {
-        gOrigInviteInit = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_initInviteManager); }
-    if (ac && (m = class_getInstanceMethod(ac, sel_registerName("unsubscribeWithCompletion:")))) {
-        gOrigUnsubWC = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_unsubWC); }
-    if (ac && (m = class_getInstanceMethod(ac, sel_registerName("unsubscribe")))) {
-        gOrigUnsubPlain = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_unsubPlain); }
-    if (ic && (m = class_getInstanceMethod(ic, sel_registerName("unsubscribeFromApp:withCompletion:")))) {
-        gOrigMgrUnsubWC = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_mgrUnsubWC); }
-    if (ic && (m = class_getInstanceMethod(ic, sel_registerName("unsubscribeFromApp:")))) {
-        gOrigMgrUnsubPlain = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_mgrUnsubPlain); }
-    Class iv = objc_getClass("OASIconURLImageView");
-    if (iv && (m = class_getInstanceMethod(iv, sel_registerName("taskCompletedForURL:iconType:withImage:error:")))) {
-        gOrigIconDone = method_getImplementation(m); method_setImplementation(m, (IMP)tftool_iconDone); }
-    LOG(@"[init] hook 完成: list=%d/%d ctx=%d mgr=%d",
-        gOrigInitWithSessionContext != NULL, gOrigSections != NULL, gOrigUnsubWC != NULL, gOrigInviteInit != NULL);
+    %init(TFTool);
 }
 
 #pragma mark - 数据

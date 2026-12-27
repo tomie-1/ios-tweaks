@@ -1,5 +1,6 @@
+%config(generator=internal);
 //
-//  TermKeysTweak.m — 给终端类 App 增补 Shift、Ctrl、NL、Home、End 和 F1–F12。
+//  TermKeysTweak.x — 给终端类 App 增补 Shift、Ctrl、NL、Home、End 和 F1–F12。
 //
 //  系统键盘没有 Shift/Ctrl 和 F 键，键盘扩展也无法向宿主传递硬件修饰键状态。
 //  所以插件自己画一条键栏，按键不走文本插入，而是调用终端自己的按键入口
@@ -230,7 +231,7 @@ static void TKInsertText(NSString *text) {
     SEL insert = @selector(insertText:);
     if (input && [input respondsToSelector:insert]) {
         TKInsertingSyntheticText = YES;
-        ((void (*)(id, SEL, NSString *))objc_msgSend)(input, insert, text);
+        [(id<UIKeyInput>)input insertText:text];
         TKInsertingSyntheticText = NO;
     }
 }
@@ -427,10 +428,9 @@ static BOOL TKTerminalKeyForTypedCharacter(unichar ch,
     }
 }
 
-typedef void (*TKInsertTextFn)(id, SEL, NSString *);
-static TKInsertTextFn TKOriginalInsertText;
-
-static void TKInsertTextReplacement(id self, SEL command, NSString *text) {
+%group TerminalInput
+%hook TKTerminal
+- (void)insertText:(NSString *)text {
     // Shift 单独生效时只接管回车，普通字符仍由输入法处理。
     if (!TKInsertingSyntheticText && text.length == 1) {
         unichar ch = [text characterAtIndex:0];
@@ -448,10 +448,10 @@ static void TKInsertTextReplacement(id self, SEL command, NSString *text) {
             }
         }
     }
-    if (TKOriginalInsertText) {
-        TKOriginalInsertText(self, command, text);
-    }
+    %orig;
 }
+%end
+%end
 
 static BOOL TKAnyModifierActive(void) {
     return [[TKModifierController sharedForKind:TKModifierKindShift] isActive] ||
@@ -1002,9 +1002,6 @@ static void TKInstallModifierPassthrough(UIView *accessory) {
     objc_setAssociatedObject(accessory, &TKModifierTapKey, recognizer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-typedef UIView *(*TKInputAccessoryGetter)(id, SEL);
-static TKInputAccessoryGetter TKOriginalInputAccessoryGetter;
-
 @interface TKAccessoryView : UIView
 @property(nonatomic, strong) UIView *nativeBar;
 @property(nonatomic, strong) TKBarView *bar;
@@ -1025,8 +1022,10 @@ static TKInputAccessoryGetter TKOriginalInputAccessoryGetter;
 @end
 
 static char TKAccessoryKey;
-static UIView *TKInputAccessoryViewReplacement(id self, SEL command) {
-    UIView *original = TKOriginalInputAccessoryGetter(self, command);
+%group TerminalAccessory
+%hook TKTerminal
+- (UIView *)inputAccessoryView {
+    UIView *original = %orig;
     if (!original || [original isKindOfClass:TKAccessoryView.class]) return original;
 
     TKAccessoryView *accessory = objc_getAssociatedObject(self, &TKAccessoryKey);
@@ -1054,6 +1053,9 @@ static UIView *TKInputAccessoryViewReplacement(id self, SEL command) {
     return accessory;
 }
 
+%end
+%end
+
 static BOOL TKInstallIGhostHooks(void) {
     Class terminalClass = TKTerminalClass();
     if (!terminalClass) {
@@ -1065,18 +1067,10 @@ static BOOL TKInstallIGhostHooks(void) {
         TKDiag(@"hook: inputAccessoryView missing");
         return NO;
     }
-    TKOriginalInputAccessoryGetter = (TKInputAccessoryGetter)method_getImplementation(accessoryMethod);
-    if (!class_addMethod(terminalClass, @selector(inputAccessoryView), (IMP)TKInputAccessoryViewReplacement,
-                         method_getTypeEncoding(accessoryMethod))) {
-        method_setImplementation(accessoryMethod, (IMP)TKInputAccessoryViewReplacement);
-    }
+    %init(TerminalAccessory, TKTerminal = terminalClass);
     Method insertMethod = class_getInstanceMethod(terminalClass, @selector(insertText:));
     if (insertMethod) {
-        TKOriginalInsertText = (TKInsertTextFn)method_getImplementation(insertMethod);
-        if (!class_addMethod(terminalClass, @selector(insertText:), (IMP)TKInsertTextReplacement,
-                             method_getTypeEncoding(insertMethod))) {
-            method_setImplementation(insertMethod, (IMP)TKInsertTextReplacement);
-        }
+        %init(TerminalInput, TKTerminal = terminalClass);
     } else {
         TKDiag(@"hook: insertText missing");
     }
