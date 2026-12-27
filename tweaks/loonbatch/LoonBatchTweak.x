@@ -1,5 +1,7 @@
+%config(generator=internal);
+#import "DragOrder.h"
 //
-//  LoonBatchTweak.m — Loon 插件/规则批量管理
+//  LoonBatchTweak.x — Loon 插件/规则批量管理
 //  在每个列表页右下角加「批量」按钮，打开自建多选页，读取当前配置的模型后批量处理。
 //
 
@@ -416,21 +418,23 @@ static NSString *nodeSubtitle(id n) {
     return [a componentsJoinedByString:@" · "];
 }
 
+@protocol LNSharedManager
++ (id)shareInstance;
+@end
+
 static id dataManager(void) {
     Class c = NSClassFromString(@"DataManager");
     if (!c) return nil;
-    return ((id (*)(id, SEL))objc_msgSend)(c, sel_registerName("shareInstance"));
+    return [(Class<LNSharedManager>)c shareInstance];
 }
 static id ruleManager(void) {
     Class c = NSClassFromString(@"RuleArchieveManager");
     if (!c) return nil;
-    return ((id (*)(id, SEL))objc_msgSend)(c, sel_registerName("shareInstance"));
+    return [(Class<LNSharedManager>)c shareInstance];
 }
 
 static LNDCConfigModel *currentConfig(void) {
-    Class dmc = NSClassFromString(@"DataManager");
-    if (!dmc) return nil;
-    id dm = ((id (*)(id, SEL))objc_msgSend)(dmc, sel_registerName("shareInstance"));
+    id dm = dataManager();
     id c = msg0(dm, @"currentConfigModel");
     return [c isKindOfClass:NSClassFromString(@"DCConfigModel")] ? c : nil;
 }
@@ -1166,7 +1170,11 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 }
 @end
 
-@interface LNBatchVC : UITableViewController <UIGestureRecognizerDelegate>
+@interface LNBatchVC : UITableViewController <UIGestureRecognizerDelegate, UISearchBarDelegate>
+@property (nonatomic, copy) NSString *keyword;
+@property (nonatomic, strong) NSMapTable<id, NSString *> *searchIndex;
+@property (nonatomic, strong) NSArray *hiddenSelection;
+@property (nonatomic) NSUInteger totalCount;
 @property (nonatomic, assign) LNBLMode mode;
 @property (nonatomic, weak) UIViewController *host;
 @property (nonatomic, strong) NSMutableArray *allSections; // 未筛选的完整分组
@@ -1180,7 +1188,10 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 @property (nonatomic, strong) UILabel *toastLabel;
 @property (nonatomic, strong) NSArray *dragGroup;
 @property (nonatomic, assign) NSInteger dragSection;
-@property (nonatomic, assign) NSInteger dragInsertRow;
+@property (nonatomic) NSInteger dragSourceRow;
+@property (nonatomic) NSInteger dragTargetRow;
+@property (nonatomic, copy) NSArray<NSNumber *> *dragSlots;
+@property (nonatomic, copy) NSArray *dragSnapshot;
 @property (nonatomic, assign) CGPoint dragViewPoint;
 @property (nonatomic, assign) CGPoint dragStartViewPoint;
 @property (nonatomic, assign) BOOL dragMoved;
@@ -1231,6 +1242,14 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    UISearchBar *search = [[UISearchBar alloc] initWithFrame:CGRectMake(0, 0, self.tableView.bounds.size.width, 56)];
+    search.placeholder = @"搜索名称或链接";
+    search.autocapitalizationType = UITextAutocapitalizationTypeNone;
+    search.autocorrectionType = UITextAutocorrectionTypeNo;
+    search.searchBarStyle = UISearchBarStyleMinimal;
+    search.delegate = self;
+    self.tableView.tableHeaderView = search;
+    self.tableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.tableView.rowHeight = 62;
     self.tableView.allowsMultipleSelection = YES;
     self.tableView.decelerationRate = UIScrollViewDecelerationRateFast;
@@ -1316,8 +1335,13 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     if (self.selectDragging) [self endSelectDrag];
     if (self.dragGroup.count) [self endCustomDrag:NO];
     LNDCConfigModel *config = configForHost(self.host);
+    self.searchIndex = [NSMapTable mapTableWithKeyOptions:NSPointerFunctionsObjectPointerPersonality
+                                           valueOptions:NSPointerFunctionsStrongMemory];
     self.allSections = [NSMutableArray array];
     if (!config) {
+        self.totalCount = 0;
+        self.hiddenSelection = nil;
+        [self.selected removeAllObjects];
         [self rebuildVisibleSections];
         self.title = @"批量";
         [self updateFilterItem];
@@ -1352,35 +1376,37 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         }
     }
     if (enabledCount + disabledCount == 0) self.filter = LNBLFilterAll;
+    self.totalCount = totalCount;
+    [self refreshResults];
+}
+
+- (void)searchBar:(UISearchBar *)searchBar textDidChange:(NSString *)text {
+    NSString *keyword = trimmed(text) ?: @"";
+    if ([keyword isEqualToString:self.keyword]) return;
+    if (self.selectDragging) [self endSelectDrag];
+    if (self.dragGroup.count) [self endCustomDrag:NO];
+    self.keyword = keyword;
+    [self refreshResults];
+    self.tableView.contentOffset = CGPointMake(0, -self.tableView.adjustedContentInset.top);
+}
+
+- (void)searchBarSearchButtonClicked:(UISearchBar *)searchBar {
+    [searchBar resignFirstResponder];
+}
+
+- (void)refreshResults {
     [self rebuildVisibleSections];
-
-    NSArray *oldSelected = [self.selected copy];
-    NSMutableSet *selectedKeys = [NSMutableSet set];
-    for (id x in oldSelected) {
-        NSString *k = [self stableKeyForItem:x];
-        if (k.length) [selectedKeys addObject:k];
-    }
-    NSMutableArray *still = [NSMutableArray array];
-    for (id x in [self allItems]) {
-        NSString *k = [self stableKeyForItem:x];
-        if (ptrContains(oldSelected, x) || (k.length && [selectedKeys containsObject:k])) [still addObject:x];
-    }
-    self.selected = still;
-
-    NSUInteger visibleCount = [[self allItems] count];
+    NSUInteger visibleCount = [self allItems].count;
     NSString *what = (self.mode == LNBLModePlugins) ? @"插件"
                    : ((self.mode == LNBLModeNodes) ? @"节点" : @"规则");
-    if (self.filter != LNBLFilterAll && visibleCount != totalCount) {
+    if (visibleCount != self.totalCount) {
         self.title = [NSString stringWithFormat:@"批量%@ (%lu/%lu)", what,
-                      (unsigned long)visibleCount, (unsigned long)totalCount];
+                      (unsigned long)visibleCount, (unsigned long)self.totalCount];
     } else {
         self.title = [NSString stringWithFormat:@"批量%@ (%lu)", what, (unsigned long)visibleCount];
     }
     [self updateFilterItem];
     [self updateEmptyState];
-    LBL(@"批量页 mode=%ld filter=%ld config=%@ sections=%lu items=%lu/%lu",
-        (long)self.mode, (long)self.filter, NSStringFromClass([config class]),
-        (unsigned long)self.sections.count, (unsigned long)visibleCount, (unsigned long)totalCount);
     __block CGPoint offset = self.tableView.contentOffset;
     [UIView performWithoutAnimation:^{
         [self.tableView reloadData];
@@ -1394,7 +1420,33 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     [self updateButtons];
 }
 
+- (NSString *)searchTextForItem:(id)item {
+    NSString *cached = [self.searchIndex objectForKey:item];
+    if (cached) return cached;
+
+    NSArray *fields;
+    if (self.mode == LNBLModePlugins) {
+        id plugin = pluginObject(item);
+        fields = @[pluginTitle(item), pluginURLForObject(item) ?: @"", strv(plugin, @"pluginName") ?: @"",
+                   strv(plugin, @"name") ?: @""];
+    } else if (self.mode == LNBLModeNodes) {
+        NSString *url = strv(item, @"remoteUrl") ?: (isRemoteProxy(item) ? strv(item, @"url") : nil);
+        fields = @[nodeTitle(item), url ?: @"", strv(item, @"serverAddress") ?: @"",
+                   strv(item, @"name") ?: @"", strv(item, @"remarks") ?: @"", strv(item, @"proxyName") ?: @""];
+    } else {
+        id rule = ruleInnerObject(item);
+        fields = [rule isKindOfClass:NSClassFromString(@"RemoteRule")]
+            ? @[remoteRuleTitle(rule), strv(rule, @"remoteUrl") ?: strv(item, @"remoteUrl") ?: strv(rule, @"url") ?: @"",
+                strv(rule, @"name") ?: @"", strv(rule, @"tag") ?: @""]
+            : @[ruleTitle(rule)];
+    }
+    NSString *text = [fields componentsJoinedByString:@"\n"];
+    [self.searchIndex setObject:text forKey:item];
+    return text;
+}
+
 - (BOOL)itemMatchesCurrentFilter:(id)item {
+    if (self.keyword.length && ![[self searchTextForItem:item] localizedCaseInsensitiveContainsString:self.keyword]) return NO;
     if (self.filter == LNBLFilterAll) return YES;
     if (![self batchItemCanToggle:item]) return NO;
     BOOL enabled = itemEnabled(item);
@@ -1402,18 +1454,27 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
 }
 
 - (void)rebuildVisibleSections {
+    // 同链接的条目可以独立勾选。只按对象身份恢复，批量操作始终只读可见勾选。
+    NSHashTable *picked = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
+    for (id item in self.selected) [picked addObject:item];
+    for (id item in self.hiddenSelection) [picked addObject:item];
+    self.selected = [NSMutableArray array];
+    NSMutableArray *hidden = [NSMutableArray array];
     self.sections = [NSMutableArray array];
     for (NSDictionary *sec in self.allSections) {
         NSArray *items = sec[@"items"] ?: @[];
         NSMutableArray *visible = [NSMutableArray array];
         for (id item in items) {
-            if ([self itemMatchesCurrentFilter:item]) [visible addObject:item];
+            BOOL show = [self itemMatchesCurrentFilter:item];
+            if (show) [visible addObject:item];
+            if ([picked containsObject:item]) [(show ? self.selected : hidden) addObject:item];
         }
         if (!visible.count) continue;
         NSMutableDictionary *copy = [sec mutableCopy];
         copy[@"items"] = visible;
         [self.sections addObject:copy];
     }
+    self.hiddenSelection = hidden;
 }
 
 - (UIMenu *)buildFilterMenu {
@@ -1478,7 +1539,7 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     label.numberOfLines = 2;
     label.textAlignment = NSTextAlignmentCenter;
     label.textColor = UIColor.secondaryLabelColor;
-    if (self.allSections.count > 0 && self.filter != LNBLFilterAll) {
+    if (self.allSections.count > 0 && (self.keyword.length || self.filter != LNBLFilterAll)) {
         label.text = @"没有符合条件的项目";
     } else {
         label.text = @"没有可管理的项目\n或配置尚未就绪，请返回列表后重试";
@@ -1504,23 +1565,6 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     NSArray *items = [self itemsForSection:ip.section];
     if (ip.row < 0 || ip.row >= (NSInteger)items.count) return nil;
     return items[(NSUInteger)ip.row];
-}
-
-- (NSString *)stableKeyForItem:(id)item {
-    if (!item) return nil;
-    if (self.mode == LNBLModePlugins) {
-        NSString *k = keyForItem(@"plugins", item);
-        return k.length ? [@"p:" stringByAppendingString:k] : nil;
-    }
-    if (self.mode == LNBLModeNodes) {
-        NSString *kind = isRemoteProxy(item) ? @"remoteProxies" : @"localNodes";
-        NSString *k = keyForItem(kind, item);
-        return k.length ? [NSString stringWithFormat:@"n:%@:%@", kind, k] : nil;
-    }
-    id inner = ruleInnerObject(item);
-    NSString *kind = [inner isKindOfClass:NSClassFromString(@"RemoteRule")] ? @"remoteRules" : @"localRules";
-    NSString *k = keyForItem(kind, inner);
-    return k.length ? [NSString stringWithFormat:@"r:%@:%@", kind, k] : nil;
 }
 
 - (NSInteger)linearIndexOf:(NSIndexPath *)ip {
@@ -1577,7 +1621,7 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         BOOL desired = inRange ? want : base;
         BOOL has = ptrContains(self.selected, item);
         if (desired && !has) [self.selected addObject:item];
-        else if (!desired && has) [self.selected removeObject:item];
+        else if (!desired && has) [self.selected removeObjectIdenticalTo:item];
         else continue;
         [touched addObject:p];
     }
@@ -1871,9 +1915,34 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         } else {
             [group addObject:item];
         }
+        NSString *kind = self.sections[ip.section][@"kind"];
+        LNDCConfigModel *config = configForHost(self.host);
+        if (!config) return;
+        NSArray *full = [[self itemsForKind:kind config:config] copy];
+        NSHashTable *moving = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality];
+        for (id x in group) [moving addObject:x];
+        NSMutableData *storage = [NSMutableData dataWithLength:items.count * sizeof(LNDragRow)];
+        LNDragRow *rows = storage.mutableBytes;
+        NSUInteger visible = 0, moved = 0;
+        for (NSUInteger i = 0; i < full.count; i++) {
+            BOOL picked = [moving containsObject:full[i]];
+            if (picked) moved++;
+            if (visible < items.count && full[i] == items[visible]) {
+                rows[visible++] = (LNDragRow){i, picked, 0};
+            }
+        }
+        if (visible != items.count || moved != group.count ||
+            !LNPlanDrag(rows, visible, ip.row, full.count)) {
+            [self reloadData];
+            return;
+        }
+        NSMutableArray *slots = [NSMutableArray arrayWithCapacity:visible];
+        for (NSUInteger i = 0; i < visible; i++) [slots addObject:@(rows[i].slot)];
+        self.dragSlots = slots;
+        self.dragSnapshot = full;
         self.dragGroup = group;
         self.dragSection = ip.section;
-        self.dragInsertRow = ip.row;
+        self.dragSourceRow = self.dragTargetRow = ip.row;
         self.dragViewPoint = vp;
         self.dragStartViewPoint = vp;
         self.dragMoved = NO;
@@ -1885,6 +1954,8 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
         if (!self.dragMoved && hypot(dx, dy) > 8) self.dragMoved = YES;
         [self updateCustomDrag];
     } else if (g.state == UIGestureRecognizerStateEnded) {
+        self.dragViewPoint = vp;
+        [self updateCustomDrag];
         [self endCustomDrag:YES];
     } else if (g.state == UIGestureRecognizerStateCancelled || g.state == UIGestureRecognizerStateFailed) {
         [self endCustomDrag:NO];
@@ -1984,50 +2055,35 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     }
     if (self.dragMoved) {
         CGPoint tp = [host convertPoint:vp toView:self.tableView];
-        NSInteger row = [self insertionRowForTablePoint:tp];
-        if (row != self.dragInsertRow) {
-            self.dragInsertRow = row;
+        tp.x = CGRectGetMidX(self.tableView.bounds);
+        NSIndexPath *hit = [self.tableView indexPathForRowAtPoint:tp];
+        NSInteger row;
+        if (hit && hit.section == self.dragSection) {
+            row = hit.row;
+        } else {
+            CGRect first = [self.tableView rectForRowAtIndexPath:
+                [NSIndexPath indexPathForRow:0 inSection:self.dragSection]];
+            row = tp.y < CGRectGetMinY(first) ? 0 : (NSInteger)self.dragSlots.count - 1;
+        }
+        if (row < 0 || row >= (NSInteger)self.dragSlots.count) return;
+        if (![self.dragSlots[row] isEqualToNumber:self.dragSlots[self.dragTargetRow]]) {
             UISelectionFeedbackGenerator *sf = [[UISelectionFeedbackGenerator alloc] init];
             [sf selectionChanged];
         }
+        self.dragTargetRow = row;
     }
     [self updateDropIndicator];
 }
 
-- (NSInteger)insertionRowForTablePoint:(CGPoint)p {
-    NSArray *items = [self itemsForSection:self.dragSection];
-    if (!items.count) return 0;
-    CGRect first = [self.tableView rectForRowAtIndexPath:
-        [NSIndexPath indexPathForRow:0 inSection:self.dragSection]];
-    CGRect last = [self.tableView rectForRowAtIndexPath:
-        [NSIndexPath indexPathForRow:(NSInteger)items.count - 1 inSection:self.dragSection]];
-    if (p.y <= CGRectGetMinY(first)) return 0;
-    if (p.y >= CGRectGetMaxY(last)) return (NSInteger)items.count;
-    for (NSInteger i = 0; i < (NSInteger)items.count; i++) {
-        CGRect r = [self.tableView rectForRowAtIndexPath:
-            [NSIndexPath indexPathForRow:i inSection:self.dragSection]];
-        if (p.y < CGRectGetMaxY(r)) return (p.y > CGRectGetMidY(r)) ? i + 1 : i;
-    }
-    return (NSInteger)items.count;
-}
-
 - (void)updateDropIndicator {
-    NSArray *items = [self itemsForSection:self.dragSection];
-    if (!self.dragMoved || !items.count || !self.dropIndicator) {
+    if (!self.dragMoved || !self.dragSlots.count || !self.dropIndicator ||
+        (self.dragGroup.count == 1 && self.dragTargetRow == self.dragSourceRow)) {
         self.dropIndicator.hidden = YES;
         return;
     }
-    CGFloat y;
-    if (self.dragInsertRow <= 0) {
-        y = CGRectGetMinY([self.tableView rectForRowAtIndexPath:
-            [NSIndexPath indexPathForRow:0 inSection:self.dragSection]]);
-    } else if (self.dragInsertRow >= (NSInteger)items.count) {
-        y = CGRectGetMaxY([self.tableView rectForRowAtIndexPath:
-            [NSIndexPath indexPathForRow:(NSInteger)items.count - 1 inSection:self.dragSection]]);
-    } else {
-        y = CGRectGetMinY([self.tableView rectForRowAtIndexPath:
-            [NSIndexPath indexPathForRow:self.dragInsertRow inSection:self.dragSection]]);
-    }
+    CGRect rect = [self.tableView rectForRowAtIndexPath:
+        [NSIndexPath indexPathForRow:self.dragTargetRow inSection:self.dragSection]];
+    CGFloat y = self.dragTargetRow > self.dragSourceRow ? CGRectGetMaxY(rect) : CGRectGetMinY(rect);
     self.dropIndicator.frame = CGRectMake(16, y - 1, self.tableView.bounds.size.width - 32, 2);
     self.dropIndicator.hidden = NO;
     [self.tableView bringSubviewToFront:self.dropIndicator];
@@ -2064,51 +2120,33 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     for (NSIndexPath *ip in self.tableView.indexPathsForVisibleRows) {
         setCellDimmed([self.tableView cellForRowAtIndexPath:ip], NO);
     }
+    BOOL moved = self.dragMoved;
     self.dragMoved = NO;
     NSArray *group = self.dragGroup;
-    NSInteger section = self.dragSection;
-    NSInteger insertRow = self.dragInsertRow;
+    NSArray *old = self.dragSnapshot;
+    NSNumber *slot = group.count ? self.dragSlots[self.dragTargetRow] : nil;
     self.dragGroup = nil;
-    if (!commit || group.count == 0) return;
-    NSArray *old = [self itemsForSection:section];
-    if (!old.count) return;
-    NSMutableArray *rest = [NSMutableArray array];
-    NSInteger insertIndex = 0;
-    for (NSInteger i = 0; i < (NSInteger)old.count; i++) {
-        id x = old[(NSUInteger)i];
-        if (ptrContains(group, x)) continue;
-        if (i < insertRow) insertIndex++;
-        [rest addObject:x];
-    }
-    if (insertIndex > (NSInteger)rest.count) insertIndex = (NSInteger)rest.count;
-    [rest insertObjects:group atIndexes:[NSIndexSet indexSetWithIndexesInRange:
-        NSMakeRange((NSUInteger)insertIndex, group.count)]];
-    if (samePtrOrder(old, rest)) return;
-    [self applyReorder:rest inSection:section];
-}
+    self.dragSlots = nil;
+    self.dragSnapshot = nil;
+    if (!commit || !moved || !slot || !old.count) return;
 
-- (void)applyReorder:(NSArray *)items inSection:(NSInteger)section {
+    NSString *kind = self.sections[self.dragSection][@"kind"];
     LNDCConfigModel *config = configForHost(self.host);
-    if (!config) return;
-    NSString *kind = (section >= 0 && section < (NSInteger)self.sections.count)
-        ? self.sections[(NSUInteger)section][@"kind"] : nil;
-    if (!kind.length) return;
-    NSArray *full = [self itemsForKind:kind config:config];
-    NSArray *target = items;
-    if (self.filter != LNBLFilterAll && full.count != items.count) {
-        // 筛选只改可见顺序时，把新顺序填回原数组中对应的可见位置，
-        // 隐藏项仍留在原位，不能被这次排序顺手删掉或挤乱。
-        NSMutableArray *merged = [full mutableCopy];
-        NSUInteger next = 0;
-        for (NSUInteger i = 0; i < full.count; i++) {
-            if (![self itemMatchesCurrentFilter:full[i]]) continue;
-            if (next >= items.count) return;
-            merged[i] = items[next++];
-        }
-        if (next != items.count) return;
-        target = merged;
+    if (!config || !samePtrOrder(old, [self itemsForKind:kind config:config])) {
+        [self reloadData];
+        [self showResult:@"列表已变化，请重新拖动" ok:NO];
+        return;
     }
-    NSArray *old = [self itemsForKind:kind config:config];
+    NSMutableArray *target = [NSMutableArray arrayWithCapacity:old.count];
+    NSUInteger next = 0;
+    for (id item in old) {
+        if (next < group.count && item == group[next]) next++;
+        else [target addObject:item];
+    }
+    if (next != group.count || slot.unsignedIntegerValue > target.count) return;
+    NSIndexSet *range = [NSIndexSet indexSetWithIndexesInRange:NSMakeRange(slot.unsignedIntegerValue, group.count)];
+    [target insertObjects:group atIndexes:range];
+    if (samePtrOrder(old, target)) return;
     BOOL native = nativeConfigSaveAvailable(config);
     NSMutableArray *parserSnapshot = native ? [configParserConfigs() mutableCopy] : nil;
     assignItemsForKind(config, kind, target);
@@ -2853,23 +2891,20 @@ static void hookViewDidLayoutSubviews(Class c) {
     method_setImplementation(m, repl);
 }
 
-__attribute__((constructor)) static void init(void) {
+%hook UIViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
+    [[LNBLShared shared] installOn:self];
+}
+%end
+
+%ctor {
     @try {
         LBL(@"=== LoonBatch loaded ===");
         LNDCConfigModel *cfg = currentConfig();
         LBL(@"启动配置 %@ plugins=%lu local=%lu remote=%lu", NSStringFromClass([cfg class]),
             (unsigned long)[cfg.plugins count], (unsigned long)[cfg.localRule count], (unsigned long)[cfg.remoteRules count]);
-        Class base = [UIViewController class];
-        SEL baseSel = sel_registerName("viewDidAppear:");
-        Method m = class_getInstanceMethod(base, baseSel);
-        if (m) {
-            IMP old = method_getImplementation(m);
-            IMP repl = imp_implementationWithBlock(^(id recv, BOOL animated) {
-                ((void (*)(id, SEL, BOOL))old)(recv, baseSel, animated);
-                [[LNBLShared shared] installOn:recv];
-            });
-            method_setImplementation(m, repl);
-        }
+        %init;
         hookViewDidAppear(NSClassFromString(@"PluginListVC"));
         hookViewDidAppear(NSClassFromString(@"_TtC4Loon17PluginListSwiftVC"));
         hookViewDidAppear(NSClassFromString(@"AllRulesVC"));

@@ -47,9 +47,22 @@ if (( ${#EXTRA_SOURCES[@]} )); then
   done
 fi
 
+# Logos internal 保持原来的 Objective-C runtime 注入方式，无需链接 Substrate。
+LOGOS_PL="${LOGOS_PL:-${THEOS:-$(dirname "$0")/../.tools}/logos/bin/logos.pl}"
+for i in "${!SOURCES[@]}"; do
+  src="${SOURCES[$i]}"
+  case "$src" in
+    *.x)
+      [[ -f "$LOGOS_PL" ]] || { echo "Set LOGOS_PL to logos/bin/logos.pl" >&2; exit 1; }
+      perl "$LOGOS_PL" "$src" > "$WORK/$i.m"
+      SOURCES[$i]="$WORK/$i.m"
+      ;;
+  esac
+done
+
 if [ "$HOST_OS" = "Darwin" ]; then
   SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-  COMMON=(-isysroot "$SDK" -dynamiclib -fobjc-arc -fmodules -Oz
+  COMMON=(-iquote "$TWEAK_DIR" -isysroot "$SDK" -dynamiclib -fobjc-arc -fmodules -Oz
           -Wno-deprecated-declarations -Wno-unused-function
           -framework Foundation -framework UIKit -framework WebKit -framework UserNotifications)
 
@@ -75,7 +88,7 @@ else
     echo "error: Linux cross-compile requires executable ldid (set LDID or install in PATH)" >&2
     exit 1
   fi
-  COMMON=(-isysroot "$SDK" -dynamiclib -fuse-ld=lld -fobjc-arc -fmodules -Oz
+  COMMON=(-iquote "$TWEAK_DIR" -isysroot "$SDK" -dynamiclib -fuse-ld=lld -fobjc-arc -fmodules -Oz
           -Wno-deprecated-declarations -Wno-unused-function
           -framework Foundation -framework UIKit -framework WebKit -framework UserNotifications)
 

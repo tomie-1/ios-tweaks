@@ -1,5 +1,6 @@
+%config(generator=internal);
 //
-//  SoulTweak.m  — SOUL 助手（越狱 dylib）
+//  SoulTweak.x  — SOUL 助手（越狱 dylib）
 //  纯 Objective-C 运行时 hook，无 Substrate 依赖。
 //
 
@@ -227,32 +228,26 @@ static void SoulInstallVideoWatermarkHooks(void) {
 
 #pragma mark - 关闭匹配背景音乐（SOMatchMusicManager）
 
-static void (*gOrigBgmA)(id, SEL, id, BOOL, BOOL);
-static void (*gOrigBgmB)(id, SEL, id, BOOL, BOOL, BOOL);
-static void (*gOrigBgmOpen)(id, SEL);
-
-static void SoulHookBgmA(id s, SEL c, id url, BOOL loop, BOOL skip) {
+%group SoulMusic
+%hook SOMatchMusicManager
+- (void)playWithMusicURL:(id)url loop:(BOOL)loop skipCheckMute:(BOOL)skip {
     if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked A"); return; }
-    if (gOrigBgmA) gOrigBgmA(s, c, url, loop, skip);
+    %orig;
 }
-static void SoulHookBgmB(id s, SEL c, id url, BOOL busy, BOOL loop, BOOL skip) {
+- (void)playWithMusicURL:(id)url checkMediaIsBusying:(BOOL)busy loop:(BOOL)loop skipCheckMute:(BOOL)skip {
     if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked B"); return; }
-    if (gOrigBgmB) gOrigBgmB(s, c, url, busy, loop, skip);
+    %orig;
 }
-static void SoulHookBgmOpen(id s, SEL c) {
+- (void)openMusic {
     if (SoulDef(kSoulMuteMatchBgm)) { SoulLog(@"match bgm blocked openMusic"); return; }
-    if (gOrigBgmOpen) gOrigBgmOpen(s, c);
+    %orig;
 }
+%end
+%end
 
 static void SoulInstallBgmHooks(void) {
-    Class cls = objc_getClass("SOMatchMusicManager");
-    if (!cls) { SoulLog(@"match music class not found"); return; }
-    SoulInstallMethodHook(cls, NSSelectorFromString(@"playWithMusicURL:loop:skipCheckMute:"),
-                          (IMP)SoulHookBgmA, (IMP *)&gOrigBgmA);
-    SoulInstallMethodHook(cls, NSSelectorFromString(@"playWithMusicURL:checkMediaIsBusying:loop:skipCheckMute:"),
-                          (IMP)SoulHookBgmB, (IMP *)&gOrigBgmB);
-    SoulInstallMethodHook(cls, NSSelectorFromString(@"openMusic"),
-                          (IMP)SoulHookBgmOpen, (IMP *)&gOrigBgmOpen);
+    if (!objc_getClass("SOMatchMusicManager")) { SoulLog(@"match music class not found"); return; }
+    %init(SoulMusic);
     SoulLog(@"match bgm hooks installed");
 }
 
@@ -269,7 +264,7 @@ static NSString *SoulWebURL(id vc) {
     return nil;
 }
 
-static void (*gOrigWebDidAppear)(id, SEL, BOOL);
+
 
 static void (*gOrigTabBarDidAppear)(id, SEL, BOOL);
 
@@ -301,8 +296,10 @@ static BOOL SoulInstallTabBarEntryHooks(void) {
     return gOrigTabBarDidAppear != NULL;
 }
 
-static void SoulHookWebDidAppear(id self, SEL _cmd, BOOL animated) {
-    if (gOrigWebDidAppear) gOrigWebDidAppear(self, _cmd, animated);
+%group SoulWeb
+%hook SOWebViewController
+- (void)viewDidAppear:(BOOL)animated {
+    %orig;
     NSString *url = SoulWebURL(self);
     SoulLog(@"web appear");
     NSString *path = url.lowercaseString;
@@ -313,6 +310,8 @@ static void SoulHookWebDidAppear(id self, SEL _cmd, BOOL animated) {
     }
 
 }
+%end
+%end
 
 #pragma mark - 安装
 
@@ -1638,20 +1637,22 @@ static void SoulMaybeAutoVoiceText(id cell, id layout) {
     SoulVoiceAutoRetry(cell, layout, mid, 0);
 }
 
-static void (*gOrigAudioUpdateUI)(id, SEL, id);
-static void SoulHookAudioUpdateUI(id self, SEL _cmd, id model) {
-    if (gOrigAudioUpdateUI) gOrigAudioUpdateUI(self, _cmd, model);
+%group SoulAudio
+%hook SOChatAudioMessageTableViewCell
+- (void)updateSubclassingUIWithChatMessageModel:(id)model {
+    %orig;
     SoulMaybeAutoVoiceText(self, model);
 }
+%end
+%end
 
 static BOOL gAutoVoiceDone = NO;
 static BOOL SoulInstallAutoVoiceHooks(void) {
     if (gAutoVoiceDone) return YES;
     Class cell = objc_getClass("SOChatAudioMessageTableViewCell");
     if (cell) {
-        SoulInstallMethodHook(cell, NSSelectorFromString(@"updateSubclassingUIWithChatMessageModel:"),
-                              (IMP)SoulHookAudioUpdateUI, (IMP *)&gOrigAudioUpdateUI);
-        if (!gOrigAudioUpdateUI) return NO;
+        if (!class_getInstanceMethod(cell, @selector(updateSubclassingUIWithChatMessageModel:))) return NO;
+        %init(SoulAudio);
         gAutoVoiceDone = YES;
         SoulLog(@"voice-text: audio-cell hook installed");
         return YES;
@@ -1659,8 +1660,7 @@ static BOOL SoulInstallAutoVoiceHooks(void) {
     return NO;
 }
 
-__attribute__((constructor))
-static void SoulTweakInit(void) {
+%ctor {
     if (!SoulSkipGroup(@"dice")) {
         Class sender = objc_getClass("SOPCMessageSender");
         if (sender) {
@@ -1674,8 +1674,7 @@ static void SoulTweakInit(void) {
     if (!SoulSkipGroup(@"web")) {
         Class webvc = objc_getClass("SOWebViewController");
         if (webvc) {
-            SoulInstallMethodHook(webvc, NSSelectorFromString(@"viewDidAppear:"),
-                                  (IMP)SoulHookWebDidAppear, (IMP *)&gOrigWebDidAppear);
+            %init(SoulWeb);
         }
         SoulRetryInstall(^BOOL{ return SoulInstallTabBarEntryHooks(); }, 20);
     }

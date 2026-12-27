@@ -14,11 +14,11 @@ rows = re.findall(r'Option\(@"([^"]+)", (\w+), @"[^"]+", @"[^"]*"\)', menu)
 assert all(key != "nil" for _, key in rows)
 assert "兼容性检测" not in menu and "实验功能" not in menu
 assert "STDiagnostics" not in read("UI/Tools.m")
-assert "SoulRegistrationStatus" not in read("SoulTweak.m")
+assert "SoulRegistrationStatus" not in read("SoulTweak.x")
 assert "NSDirectionalRectEdgeTop" in menu and "systemFontOfSize:10" in menu
 assert re.findall(r'Group\(@"([^"]+)"', menu) == ["聊天", "状态", "分享", "广告", "其他"]
 assert 'setImage:Orbit(' in menu
-assert read("SoulTweak.m").count('@"handleRecallMessageWith:"') == 1
+assert read("SoulTweak.x").count('@"handleRecallMessageWith:"') == 1
 for removed in ("activeOnly", "已开启", "项开启", "UIBarButtonSystemItemDone",
                 "UIModalPresentationPageSheet", "sheetPresentationController"):
     assert removed not in menu, removed
@@ -45,15 +45,15 @@ assert "tabs.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor" in menu
 assert "self.search.placeholder" in menu and 'menu.search.text = @"";' in menu
 assert "UIStackViewDistributionFillEqually" in menu and "menu.detail = menu.groups[sender.tag]" in menu
 assert "navView" not in menu and "UIPanGestureRecognizer" in menu
-assert "UIView *host = vc.view;" in menu and "SoulRemoveEntry" in read("SoulTweak.m")
-assert "SoulInstallTabLongPress" in menu and "customTabBarView" in menu and "NewTabBarController" in read("SoulTweak.m")
-assert "kLoveBellInsnVaddr" not in read("SoulTweak.m")
-assert "SoulResolveLoveBellPatch" in read("SoulTweak.m") and "_TtC3ACC19SOUserNewHomepageVC" in read("SoulTweak.m")
+assert "UIView *host = vc.view;" in menu and "SoulRemoveEntry" in read("SoulTweak.x")
+assert "SoulInstallTabLongPress" in menu and "customTabBarView" in menu and "NewTabBarController" in read("SoulTweak.x")
+assert "kLoveBellInsnVaddr" not in read("SoulTweak.x")
+assert "SoulResolveLoveBellPatch" in read("SoulTweak.x") and "_TtC3ACC19SOUserNewHomepageVC" in read("SoulTweak.x")
 picker = read("UI/Settings.m")
 assert "xmark" not in picker and "UIControl *background" not in picker
 assert "@[cancel, sendBtn]" in picker
 assert picker.count("@selector(cancelTapped:)") == picker.count("@selector(sendTapped:)") == 1
-main = read("SoulTweak.m")
+main = read("SoulTweak.x")
 assert "current != l" in main
 assert 'SoulValueForKey(SoulValueForKey(model, @"message"), @"msgId")' in main
 assert main.count("SoulVoiceMessageID(") == 3
@@ -117,7 +117,7 @@ assert "_TtC12SoulChatList20SoulSystemNoticeCell" in sysnotice_code and "SoulSin
 snap_code = read("Features/SnapUnlock.m")
 assert "SOSnapshotCountdownView" in snap_code and "videoPlayerCurrentDidPlayCompleted:" in snap_code
 assert "UISaveVideoAtPathToSavedPhotosAlbum" in snap_code and "UIImageWriteToSavedPhotosAlbum" in snap_code
-assert "SoulDef(kSoulOwnRecall)" in read("SoulTweak.m")
+assert "SoulDef(kSoulOwnRecall)" in read("SoulTweak.x")
 assert [row for row in rows if "日志" in row[0] or "log" in keys[row[1]]] == [
     ("调试日志", "kSoulDebugLog")
 ]
@@ -129,7 +129,7 @@ for title, key in rows:
 
 assert "if (SoulDef(kSoulDebugLog)) SoulWriteLog" in read("Core/Logger.h")
 assert not re.search(r'@"[^"]+"\s*:\s*kSoulDebugLog', read("Core/Config.m").split("SoulLegacyKeyMap")[0])
-for file in ROOT.rglob("*.m"):
+for file in ROOT.rglob("*.[mx]"):
     source = file.read_text(encoding="utf-8")
     assert file.relative_to(ROOT).as_posix() in read("tweak.env"), file
     if file != ROOT / "Core/Logger.m":

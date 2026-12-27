@@ -1,5 +1,6 @@
+%config(generator=internal);
 //
-//  TermKeysTweak.m — 给终端类 App 增补 Shift、Ctrl、NL 和 F1–F12。
+//  TermKeysTweak.x — 给终端类 App 增补 Shift、Ctrl、NL、Home、End 和 F1–F12。
 //
 //  系统键盘没有 Shift/Ctrl 和 F 键，键盘扩展也无法向宿主传递硬件修饰键状态。
 //  所以插件自己画一条键栏，按键不走文本插入，而是调用终端自己的按键入口
@@ -30,7 +31,7 @@
 static const CGFloat TKRowHeight = 40.0;
 static const CGFloat TKRowGap = 4.0;
 static const CGFloat TKBarPadding = 4.0;
-// 两行固定：上面 F1–F12，下面 Shift/Ctrl/NL/方向键。高度不随状态变化。
+// 两行固定：上面 F1–F12，下面 Shift/Ctrl/NL/Home/End/方向键。高度不随状态变化。
 static const CGFloat TKBarHeight = TKRowHeight * 2 + TKRowGap + TKBarPadding * 2;
 static const CGFloat TKButtonSize = 36.0;
 static const CGFloat TKButtonSpacing = 8.0;
@@ -136,7 +137,10 @@ static UIControl *TKFindControl(UIView *view, NSString *accessibilityLabel) {
 
 enum {
     TKKeyJ = 28,
+    TKKeyEnter = 57,
     TKKeyTab = 63,
+    TKKeyEnd = 68,
+    TKKeyHome = 70,
     TKKeyDown = 74,
     TKKeyLeft = 75,
     TKKeyRight = 76,
@@ -227,7 +231,7 @@ static void TKInsertText(NSString *text) {
     SEL insert = @selector(insertText:);
     if (input && [input respondsToSelector:insert]) {
         TKInsertingSyntheticText = YES;
-        ((void (*)(id, SEL, NSString *))objc_msgSend)(input, insert, text);
+        [(id<UIKeyInput>)input insertText:text];
         TKInsertingSyntheticText = NO;
     }
 }
@@ -419,33 +423,35 @@ static BOOL TKTerminalKeyForTypedCharacter(unichar ch,
         case ' ': *key = 62; return YES;
         case '\t': *key = 63; return YES;
         case '\n':
-        case '\r': *key = 57; return YES;
+        case '\r': *key = TKKeyEnter; return YES;
         default: return NO;
     }
 }
 
-typedef void (*TKInsertTextFn)(id, SEL, NSString *);
-static TKInsertTextFn TKOriginalInsertText;
-
-static void TKInsertTextReplacement(id self, SEL command, NSString *text) {
-    // 只接管 Ctrl 生效时的单个字符输入；粘贴、联想文本和输入法预编辑
-    // 保持原路径。Shift 单独使用时仍由系统键盘自己处理。
-    if (!TKInsertingSyntheticText && text.length == 1 &&
-        [[TKModifierController sharedForKind:TKModifierKindCtrl] isActive]) {
-        uint8_t key = 0;
-        uint32_t extraModifiers = 0;
-        if (TKTerminalKeyForTypedCharacter([text characterAtIndex:0], &key, &extraModifiers)) {
-            uint32_t modifiers = TKConsumeModifiers() | extraModifiers;
-            if (TKSendNativeKeyToResponder((UIResponder *)self, key, modifiers)) {
-                TKDiag(@"typed key=%u mods=%u", key, modifiers);
-                return;
+%group TerminalInput
+%hook TKTerminal
+- (void)insertText:(NSString *)text {
+    // Shift 单独生效时只接管回车，普通字符仍由输入法处理。
+    if (!TKInsertingSyntheticText && text.length == 1) {
+        unichar ch = [text characterAtIndex:0];
+        BOOL shiftEnter = (ch == '\n' || ch == '\r') &&
+            [[TKModifierController sharedForKind:TKModifierKindShift] isActive];
+        if (shiftEnter || [[TKModifierController sharedForKind:TKModifierKindCtrl] isActive]) {
+            uint8_t key = 0;
+            uint32_t extraModifiers = 0;
+            if (TKTerminalKeyForTypedCharacter(ch, &key, &extraModifiers)) {
+                uint32_t modifiers = TKConsumeModifiers() | extraModifiers;
+                BOOL sent = TKSendNativeKeyToResponder((UIResponder *)self, key, modifiers);
+                TKDiag(@"typed key=%u mods=%u sent=%d", key, modifiers, sent);
+                // 组合键发送失败时，不回落到可能直接提交消息的普通回车。
+                if (sent || shiftEnter) return;
             }
         }
     }
-    if (TKOriginalInsertText) {
-        TKOriginalInsertText(self, command, text);
-    }
+    %orig;
 }
+%end
+%end
 
 static BOOL TKAnyModifierActive(void) {
     return [[TKModifierController sharedForKind:TKModifierKindShift] isActive] ||
@@ -466,7 +472,7 @@ static unsigned TKXtermModifierParameter(uint32_t modifiers) {
 
 #pragma mark - 按键发送
 
-static void TKSendArrow(unichar final) {
+static void TKSendNavigationKey(unichar final) {
     uint32_t modifiers = TKConsumeModifiers();
     uint8_t nativeKey = 0;
     switch (final) {
@@ -474,6 +480,8 @@ static void TKSendArrow(unichar final) {
         case 'B': nativeKey = TKKeyDown; break;
         case 'C': nativeKey = TKKeyRight; break;
         case 'D': nativeKey = TKKeyLeft; break;
+        case 'H': nativeKey = TKKeyHome; break;
+        case 'F': nativeKey = TKKeyEnd; break;
         default: break;
     }
     if (nativeKey && TKTryNativeKey(nativeKey, modifiers)) {
@@ -515,8 +523,8 @@ static void TKSendNewline(void) {
 
 static const CGFloat TKGlyphSize = 14.0;
 
-// Shift、Ctrl 用文字键面，五个字符在 TKButtonSize 里排不下，单独放宽。
-static const CGFloat TKModifierKeyWidth = 56.0;
+// Ctrl、Home、End 共用同一宽度，Shift 多一个字符，单独放宽。
+static const CGFloat TKTextKeyWidth = 44.0;
 
 // SF Symbol 各自带有不同的边界框：`arrow.up` 窄而高，`arrow.left` 宽而扁。
 // 按同一字号渲染出来墨迹差别明显，所以这里先取图、再按长边
@@ -642,7 +650,7 @@ static TKKeyButton *TKMakeButton(NSString *title, CGFloat width, UIFont *font) {
 static TKKeyButton *TKMakeModifierButton(TKModifierKind kind,
                                          NSString *title,
                                          CGFloat width) {
-    TKKeyButton *button = TKMakeButton(title, MAX(width, TKModifierKeyWidth), TKModifierFont());
+    TKKeyButton *button = TKMakeButton(title, width, TKModifierFont());
     button.accessibilityLabel = title;
     button.accessibilityHint = @"单击一次生效，双击锁定";
 
@@ -694,14 +702,6 @@ static TKKeyButton *TKMakeModifierButton(TKModifierKind kind,
     return button;
 }
 
-static TKKeyButton *TKMakeShiftButton(CGFloat width) {
-    return TKMakeModifierButton(TKModifierKindShift, @"Shift", width);
-}
-
-static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
-    return TKMakeModifierButton(TKModifierKindCtrl, @"Ctrl", width);
-}
-
 #pragma mark - 键栏
 
 @interface TKBarView : UIView
@@ -734,7 +734,9 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
     topStack.translatesAutoresizingMaskIntoConstraints = NO;
     topStack.axis = UILayoutConstraintAxisHorizontal;
     topStack.alignment = UIStackViewAlignmentCenter;
-    topStack.spacing = TKButtonSpacing;
+    // 428pt 竖屏容纳九个键，宽屏均分剩余间距，窄屏仍可横滑。
+    topStack.distribution = UIStackViewDistributionEqualSpacing;
+    topStack.spacing = 4.0;
     [topScroll addSubview:topStack];
 
     // 上面这行：只有 F1–F12。放不下一屏，可以真正横向滚动。
@@ -795,8 +797,8 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
         [functionStack.heightAnchor constraintEqualToConstant:TKButtonSize],
     ]];
 
-    [topStack addArrangedSubview:TKMakeShiftButton(TKButtonSize)];
-    [topStack addArrangedSubview:TKMakeCtrlButton(TKButtonSize)];
+    [topStack addArrangedSubview:TKMakeModifierButton(TKModifierKindShift, @"Shift", 56.0)];
+    [topStack addArrangedSubview:TKMakeModifierButton(TKModifierKindCtrl, @"Ctrl", TKTextKeyWidth)];
 
     TKKeyButton *newline = TKMakeButton(@"NL", TKButtonSize, TKKeyFont());
     newline.accessibilityLabel = @"NL";
@@ -805,9 +807,13 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
     };
     [topStack addArrangedSubview:newline];
 
-    UIView *spacer = [[UIView alloc] initWithFrame:CGRectZero];
-    [spacer.widthAnchor constraintGreaterThanOrEqualToConstant:0].active = YES;
-    [topStack addArrangedSubview:spacer];
+    TKKeyButton *home = TKMakeButton(@"Home", TKTextKeyWidth, TKKeyFont());
+    home.onTap = ^{ TKSendNavigationKey('H'); };
+    [topStack addArrangedSubview:home];
+
+    TKKeyButton *end = TKMakeButton(@"End", TKTextKeyWidth, TKKeyFont());
+    end.onTap = ^{ TKSendNavigationKey('F'); };
+    [topStack addArrangedSubview:end];
 
     static NSString *const arrowSymbols[] = {@"arrowtriangle.left.fill", @"arrowtriangle.up.fill",
                                              @"arrowtriangle.down.fill", @"arrowtriangle.right.fill"};
@@ -825,7 +831,7 @@ static TKKeyButton *TKMakeCtrlButton(CGFloat width) {
         }
         arrow.accessibilityLabel = arrowTitles[index];
         arrow.onTap = ^{
-            TKSendArrow(final);
+            TKSendNavigationKey(final);
         };
         arrow.onRepeat = arrow.onTap;
         [arrow tk_enableRepeat];
@@ -996,9 +1002,6 @@ static void TKInstallModifierPassthrough(UIView *accessory) {
     objc_setAssociatedObject(accessory, &TKModifierTapKey, recognizer, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
-typedef UIView *(*TKInputAccessoryGetter)(id, SEL);
-static TKInputAccessoryGetter TKOriginalInputAccessoryGetter;
-
 @interface TKAccessoryView : UIView
 @property(nonatomic, strong) UIView *nativeBar;
 @property(nonatomic, strong) TKBarView *bar;
@@ -1019,8 +1022,10 @@ static TKInputAccessoryGetter TKOriginalInputAccessoryGetter;
 @end
 
 static char TKAccessoryKey;
-static UIView *TKInputAccessoryViewReplacement(id self, SEL command) {
-    UIView *original = TKOriginalInputAccessoryGetter(self, command);
+%group TerminalAccessory
+%hook TKTerminal
+- (UIView *)inputAccessoryView {
+    UIView *original = %orig;
     if (!original || [original isKindOfClass:TKAccessoryView.class]) return original;
 
     TKAccessoryView *accessory = objc_getAssociatedObject(self, &TKAccessoryKey);
@@ -1048,6 +1053,9 @@ static UIView *TKInputAccessoryViewReplacement(id self, SEL command) {
     return accessory;
 }
 
+%end
+%end
+
 static BOOL TKInstallIGhostHooks(void) {
     Class terminalClass = TKTerminalClass();
     if (!terminalClass) {
@@ -1059,18 +1067,10 @@ static BOOL TKInstallIGhostHooks(void) {
         TKDiag(@"hook: inputAccessoryView missing");
         return NO;
     }
-    TKOriginalInputAccessoryGetter = (TKInputAccessoryGetter)method_getImplementation(accessoryMethod);
-    if (!class_addMethod(terminalClass, @selector(inputAccessoryView), (IMP)TKInputAccessoryViewReplacement,
-                         method_getTypeEncoding(accessoryMethod))) {
-        method_setImplementation(accessoryMethod, (IMP)TKInputAccessoryViewReplacement);
-    }
+    %init(TerminalAccessory, TKTerminal = terminalClass);
     Method insertMethod = class_getInstanceMethod(terminalClass, @selector(insertText:));
     if (insertMethod) {
-        TKOriginalInsertText = (TKInsertTextFn)method_getImplementation(insertMethod);
-        if (!class_addMethod(terminalClass, @selector(insertText:), (IMP)TKInsertTextReplacement,
-                             method_getTypeEncoding(insertMethod))) {
-            method_setImplementation(insertMethod, (IMP)TKInsertTextReplacement);
-        }
+        %init(TerminalInput, TKTerminal = terminalClass);
     } else {
         TKDiag(@"hook: insertText missing");
     }
@@ -1080,8 +1080,7 @@ static BOOL TKInstallIGhostHooks(void) {
 
 #pragma mark - 入口
 
-__attribute__((constructor))
-static void TermKeysInit(void) {
+%ctor {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *bundleID = NSBundle.mainBundle.bundleIdentifier;
         if (![bundleID isEqualToString:@"wiki.qaq.iGhostVT"]) {

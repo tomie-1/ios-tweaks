@@ -120,7 +120,7 @@ jobs:
       - name: Install cross-compile toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld llvm dpkg xz-utils curl
+          sudo apt-get install -y --no-install-recommends clang lld llvm dpkg xz-utils curl perl
       - name: Cache iOS SDK & ldid
         uses: actions/cache@v4
         with:
@@ -141,9 +141,21 @@ jobs:
               -o "$TOOLCHAIN_DIR/ldid"
             chmod +x "$TOOLCHAIN_DIR/ldid"
           fi
+      - name: Checkout Logos
+        uses: actions/checkout@v4
+        with:
+          repository: theos/logos
+          ref: 3cd67a7b7decac9466181dc195ec3c2212855f15
+          path: .tools/logos
+          persist-credentials: false
       - name: Short sha
         id: vars
         run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Test LoonBatch drag ordering
+        if: matrix.tweak == 'loonbatch'
+        run: |
+          clang -std=c11 -Wall -Wextra -Werror tweaks/loonbatch/tests/drag_order.c -o "$RUNNER_TEMP/drag_order"
+          "$RUNNER_TEMP/drag_order"
       - name: Build ${{ matrix.tweak }}
         run: |
           set -euo pipefail

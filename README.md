@@ -27,6 +27,8 @@
 
 推送到 `main` 或手动触发 `workflow_dispatch`，Actions 会自动构建；打 tag 会额外发布 Release。
 
+Hook 入口使用 Logos 的 internal 生成器。CI 固定使用 theos/logos 的 `3cd67a7`，本地构建需安装 Perl，并将 `LOGOS_PL` 指向 `logos/bin/logos.pl`。普通 Objective-C 辅助文件仍可通过 `EXTRA_SOURCES` 编译。
+
 每个插件输出 dylib 和三种 deb：rootful（`iphoneos-arm`）、rootless（`iphoneos-arm64`）、roothide（`iphoneos-arm64e`）。
 
 ## 新增插件
