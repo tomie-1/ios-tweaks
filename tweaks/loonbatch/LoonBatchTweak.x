@@ -1423,15 +1423,17 @@ typedef NS_ENUM(NSInteger, LNBLFilter) {
     NSArray *fields;
     if (self.mode == LNBLModePlugins) {
         id plugin = pluginObject(item);
-        fields = @[pluginTitle(item), pluginSubtitle(item), strv(plugin, @"pluginName") ?: @"",
+        fields = @[pluginTitle(item), pluginURLForObject(item) ?: @"", strv(plugin, @"pluginName") ?: @"",
                    strv(plugin, @"name") ?: @""];
     } else if (self.mode == LNBLModeNodes) {
-        fields = @[nodeTitle(item), strv(item, @"remoteUrl") ?: @"", strv(item, @"serverAddress") ?: @"",
+        NSString *url = strv(item, @"remoteUrl") ?: (isRemoteProxy(item) ? strv(item, @"url") : nil);
+        fields = @[nodeTitle(item), url ?: @"", strv(item, @"serverAddress") ?: @"",
                    strv(item, @"name") ?: @"", strv(item, @"remarks") ?: @"", strv(item, @"proxyName") ?: @""];
     } else {
         id rule = ruleInnerObject(item);
         fields = [rule isKindOfClass:NSClassFromString(@"RemoteRule")]
-            ? @[remoteRuleTitle(rule), strv(rule, @"remoteUrl") ?: @"", strv(rule, @"tag") ?: @""]
+            ? @[remoteRuleTitle(rule), strv(rule, @"remoteUrl") ?: strv(item, @"remoteUrl") ?: strv(rule, @"url") ?: @"",
+                strv(rule, @"name") ?: @"", strv(rule, @"tag") ?: @""]
             : @[ruleTitle(rule)];
     }
     NSString *text = [fields componentsJoinedByString:@"\n"];
