@@ -1,0 +1,19 @@
+name: Notify
+on:
+  push:
+    branches: [app/notify-manager]
+    paths: ['Notify/**', '.github/workflows/notify.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ldid dpkg
+      - run: cd Notify && bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notify
+          path: Notify/*.deb
+          if-no-files-found: error
