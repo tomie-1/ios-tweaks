@@ -219,7 +219,7 @@ int main(int argc,char **argv) {
             UIAction *action=[UIAction actionWithTitle:values[v] image:nil identifier:nil handler:^(UIAction *a){
                 [weakSelf confirm:v];
             }];
-            UIBarButtonItem *item=[[UIBarButtonItem alloc] initWithPrimaryAction:action menu:nil];
+            UIBarButtonItem *item=[[UIBarButtonItem alloc] initWithPrimaryAction:action];
             item.enabled=self.selected.count && !self.busy;
             [items addObject:item];
         }
