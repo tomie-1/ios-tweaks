@@ -5,7 +5,7 @@
     if (![[NSFileManager defaultManager] fileExistsAtPath:flag] || self.busy || !self.view.window || !self.items.count) return;
     [[NSFileManager defaultManager] removeItemAtPath:flag error:nil];
     Field old=self.field;
-    NSInteger mode=self.filter.selectedSegmentIndex;
+    NSInteger mode=self.mode;
     [self chooseField:Audio];
     UIWindow *window=self.view.window;
     [window layoutIfNeeded];
@@ -14,12 +14,19 @@
     for (UIButton *button in self.filter.buttons) {
         CGPoint center=[button convertPoint:CGPointMake(CGRectGetMidX(button.bounds),CGRectGetMidY(button.bounds)) toView:window];
         UIView *hit=[window hitTest:center withEvent:nil];
-        [button sendActionsForControlEvents:UIControlEventTouchUpInside];
-        BOOL correct=self.filter.selectedSegmentIndex==button.tag;
-        for (BBSectionInfo *i in self.shown)
-            if (button.tag && setting(i,Audio)!=(button.tag==1)) correct=NO;
-        [report appendFormat:@"%@ hit=%d correct=%d rows=%lu\n",button.currentTitle,hit==button,correct,(unsigned long)self.shown.count];
+        [report appendFormat:@"%@ hit=%d menu=%d items=%lu\n",button.currentTitle,hit==button,button.showsMenuAsPrimaryAction && button.enabled,(unsigned long)button.menu.children.count];
     }
+    for (NSInteger idx=0;idx<3;idx++) {
+        [self chooseMode:idx];
+        BOOL correct=self.mode==idx;
+        for (BBSectionInfo *i in self.shown)
+            if (idx && setting(i,Audio)!=(idx==1)) correct=NO;
+        [report appendFormat:@"mode=%ld correct=%d rows=%lu\n",(long)idx,correct,(unsigned long)self.shown.count];
+    }
+    [self toggleBatch];
+    [self selectAll];
+    [report appendFormat:@"selected=%lu\n",(unsigned long)self.selected.count];
+    [self toggleBatch];
     [self.filter layoutIfNeeded];
     UIGraphicsImageRenderer *renderer=[[UIGraphicsImageRenderer alloc] initWithBounds:self.filter.bounds];
     UIImage *image=[renderer imageWithActions:^(UIGraphicsImageRendererContext *context){
@@ -27,7 +34,7 @@
     }];
     [UIImagePNGRepresentation(image) writeToFile:[base stringByAppendingString:@".png"] atomically:YES];
     [self chooseField:old];
-    self.filter.selectedSegmentIndex=mode;
+    self.mode=mode;
     [self filterChanged];
     [report writeToFile:[base stringByAppendingString:@".txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }

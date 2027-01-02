@@ -115,6 +115,7 @@ int main(int argc,char **argv) {
 @property(nonatomic,strong) UILabel *status;
 @property(nonatomic) BOOL busy, batch;
 @property(nonatomic) Field field;
+@property(nonatomic) NSInteger mode;
 - (void)confirm:(NSInteger)value;
 - (void)apply:(NSArray<NSString *> *)keys value:(NSInteger)value;
 @end
@@ -137,15 +138,12 @@ int main(int argc,char **argv) {
     self.navigationItem.searchController=self.search;
     self.navigationItem.hidesSearchBarWhenScrolling=NO;
     self.definesPresentationContext=YES;
-    self.filter=[[NotificationFilterBar alloc] initWithFrame:CGRectMake(0,0,self.tableView.bounds.size.width,56)];
-    [self.filter setLabels:@[@"全部",@"已开启",@"已关闭"]];
-    [self.filter addTarget:self action:@selector(filterChanged) forControlEvents:UIControlEventValueChanged];
+    self.filter=[[NotificationFilterBar alloc] initWithFrame:CGRectMake(0,0,self.tableView.bounds.size.width,78)];
     self.tableView.tableHeaderView=self.filter;
     self.tableView.rowHeight=66;
     self.tableView.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
     self.refreshControl=[UIRefreshControl new];
     [self.refreshControl addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
-    self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"批量" style:0 target:self action:@selector(toggleBatch)];
     self.status=[[UILabel alloc] initWithFrame:CGRectMake(0,0,self.tableView.bounds.size.width,90)];
     self.status.textAlignment=NSTextAlignmentCenter;
     self.status.numberOfLines=0;
@@ -161,25 +159,51 @@ int main(int argc,char **argv) {
     if (self.busy || self.batch) return;
     self.field=field;
     self.title=field==Permission?@"通知管理":fieldName(field);
-    NSArray *values=choices(field);
-    NSArray *labels=values.count==2?@[@"全部",@"已开启",@"已关闭"]:[@[@"全部"] arrayByAddingObjectsFromArray:values];
-    [self.filter setLabels:labels];
+    self.mode=0;
     [self.tableView setContentOffset:CGPointMake(0,-self.tableView.adjustedContentInset.top) animated:NO];
     [self filterChanged];
 }
-- (UIBarButtonItem *)filterButton {
+- (NSArray *)modeLabels {
+    NSArray *values=choices(self.field);
+    return values.count==2?@[@"全部",@"已开启",@"已关闭"]:[@[@"全部"] arrayByAddingObjectsFromArray:values];
+}
+- (void)chooseMode:(NSInteger)mode {
+    if (self.busy || self.batch || mode<0 || mode>=self.modeLabels.count) return;
+    self.mode=mode;
+    [self filterChanged];
+}
+- (void)updateMenus {
     __weak NotifyController *weakSelf=self;
-    NSMutableArray *actions=[NSMutableArray array];
+    NSMutableArray *fields=[NSMutableArray array], *modes=[NSMutableArray array];
     for (Field f=Permission;f<=Grouping;f++) {
         UIAction *a=[UIAction actionWithTitle:fieldName(f) image:nil identifier:nil handler:^(UIAction *action){
             [weakSelf chooseField:f];
         }];
         a.state=self.field==f?UIMenuElementStateOn:UIMenuElementStateOff;
-        [actions addObject:a];
+        [fields addObject:a];
     }
-    UIBarButtonItem *button=[[UIBarButtonItem alloc] initWithTitle:@"筛选" menu:[UIMenu menuWithTitle:@"选择要查看和修改的权限" children:actions]];
-    button.enabled=!self.busy;
-    return button;
+    NSArray *labels=self.modeLabels;
+    for (NSInteger idx=0;idx<(NSInteger)labels.count;idx++) {
+        UIAction *a=[UIAction actionWithTitle:labels[idx] image:nil identifier:nil handler:^(UIAction *action){
+            [weakSelf chooseMode:idx];
+        }];
+        a.state=self.mode==idx?UIMenuElementStateOn:UIMenuElementStateOff;
+        [modes addObject:a];
+    }
+    UIAction *manual=[UIAction actionWithTitle:self.batch?@"退出批量":@"手动选择" image:[UIImage systemImageNamed:self.batch?@"xmark":@"checkmark.circle"] identifier:nil handler:^(UIAction *action){
+        [weakSelf toggleBatch];
+    }];
+    UIAction *all=[UIAction actionWithTitle:self.selected.count?@"清空选择":@"全选当前结果" image:[UIImage systemImageNamed:@"checkmark.circle.fill"] identifier:nil handler:^(UIAction *action){
+        if (!weakSelf.batch) [weakSelf toggleBatch];
+        [weakSelf selectAll];
+    }];
+    [self.filter configure:@[[UIMenu menuWithTitle:@"选择权限" children:fields],
+                             [UIMenu menuWithTitle:fieldName(self.field) children:modes],
+                             [UIMenu menuWithTitle:@"批量选择" children:@[manual,all]]]
+                   active:@[@(self.field!=Permission),@(self.mode!=0),@(self.batch)]];
+    for (UIButton *button in self.filter.buttons)
+        button.enabled=!self.busy && (button.tag==2?(self.batch || self.shown.count):!self.batch);
+    self.filter.summary.text=[NSString stringWithFormat:@"%@  ·  %@  ·  %lu 个应用",fieldName(self.field),labels[self.mode],(unsigned long)self.shown.count];
 }
 - (void)filterChanged {
     [self.selected removeAllObjects];
@@ -187,7 +211,7 @@ int main(int argc,char **argv) {
 }
 - (void)updateSearchResultsForSearchController:(UISearchController *)search {
     NSString *q=[search.searchBar.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
-    NSInteger mode=self.filter.selectedSegmentIndex;
+    NSInteger mode=self.mode;
     NSMutableArray *rows=[NSMutableArray array];
     for (BBSectionInfo *i in self.items) {
         if (!inFilter(i,self.field,mode)) continue;
@@ -200,9 +224,9 @@ int main(int argc,char **argv) {
     [self.tableView reloadData];
 }
 - (void)updateControls {
-    self.navigationItem.rightBarButtonItem.title=self.batch?@"完成":@"批量";
-    self.navigationItem.rightBarButtonItem.enabled=!self.busy && self.items.count;
-    self.navigationItem.leftBarButtonItem=self.batch ? [[UIBarButtonItem alloc] initWithTitle:self.selected.count?@"清空":@"全选" style:0 target:self action:@selector(selectAll)] : [self filterButton];
+    if (self.isViewLoaded && self.filter) [self updateMenus];
+    self.navigationItem.rightBarButtonItem=self.batch ? [[UIBarButtonItem alloc] initWithTitle:@"完成" style:UIBarButtonItemStyleDone target:self action:@selector(toggleBatch)] : nil;
+    self.navigationItem.leftBarButtonItem=self.batch ? [[UIBarButtonItem alloc] initWithTitle:self.selected.count?@"清空":@"全选" style:0 target:self action:@selector(selectAll)] : nil;
     if (self.batch) {
         __weak NotifyController *weakSelf=self;
         NSArray *values=choices(self.field);
@@ -357,7 +381,6 @@ int main(int argc,char **argv) {
     if (self.busy) return;
     self.busy=YES;
     self.tableView.userInteractionEnabled=NO;
-    self.filter.enabled=NO;
     self.navigationItem.prompt=keys.count>1?@"正在更新通知设置…":nil;
     self.status.text=keys.count?@"正在更新通知设置…":@"正在读取通知设置…";
     [self updateControls];
@@ -403,7 +426,6 @@ int main(int argc,char **argv) {
             self.navigationItem.prompt=nil;
             self.busy=NO;
             self.tableView.userInteractionEnabled=YES;
-            self.filter.enabled=YES;
             [self.refreshControl endRefreshing];
             [self updateSearchResultsForSearchController:self.search];
             if (!keys.count) [self performSelector:@selector(checkFilterUI) withObject:nil afterDelay:0.8];
