@@ -1,5 +1,5 @@
 set -euo pipefail
-version=1.1.0
+version=1.2.0
 pkg=com.tomie.notify
 root=$(mktemp -d)
 app=$root/Applications/Notify.app

@@ -29,12 +29,15 @@ static NSString *titleFor(BBSectionInfo *i) {
     return i.displayName.length ? i.displayName : (i.appName.length ? i.appName : i.sectionID);
 }
 #import "Detail.h"
+#import "Filter.h"
 
 static int check(void) {
     BBSettingsGateway *g=gateway();
     NSArray *d=[g allSectionInfo];
     printf("records=%lu class=%s\n",(unsigned long)d.count,object_getClassName(d));
     if (![d isKindOfClass:NSArray.class] || !d.count) return 1;
+    if (!checkFilters()) { puts("filter tests FAILED"); return 8; }
+    puts("filter tests passed");
     NSCountedSet *stats=[NSCountedSet new];
     for (BBSectionInfo *i in d) {
         [stats addObject:[NSString stringWithFormat:@"allow=%d editable=%d hidden=%d auth=%ld",i.allowsNotifications,editable(i),i.suppressFromSettings,(long)i.authorizationStatus]];
@@ -110,6 +113,9 @@ int main(int argc,char **argv) {
 @property(nonatomic,strong) NSCache *icons;
 @property(nonatomic,strong) UILabel *status;
 @property(nonatomic) BOOL busy, batch;
+@property(nonatomic) Field field;
+- (void)confirm:(NSInteger)value;
+- (void)apply:(NSArray<NSString *> *)keys value:(NSInteger)value;
 @end
 
 @implementation NotifyController
@@ -153,6 +159,32 @@ int main(int argc,char **argv) {
     [self refresh];
 }
 - (void)active:(NSNotification *)note { [self refresh]; }
+- (void)chooseField:(Field)field {
+    if (self.busy || self.batch) return;
+    self.field=field;
+    self.title=field==Permission?@"通知管理":fieldName(field);
+    [self.filter removeAllSegments];
+    NSArray *values=choices(field);
+    NSArray *labels=values.count==2?@[@"全部",@"已开启",@"已关闭"]:[@[@"全部"] arrayByAddingObjectsFromArray:values];
+    for (NSString *label in labels)
+        [self.filter insertSegmentWithTitle:label atIndex:self.filter.numberOfSegments animated:NO];
+    self.filter.selectedSegmentIndex=0;
+    [self filterChanged];
+}
+- (UIBarButtonItem *)filterButton {
+    __weak NotifyController *weakSelf=self;
+    NSMutableArray *actions=[NSMutableArray array];
+    for (Field f=Permission;f<=Grouping;f++) {
+        UIAction *a=[UIAction actionWithTitle:fieldName(f) image:nil identifier:nil handler:^(UIAction *action){
+            [weakSelf chooseField:f];
+        }];
+        a.state=self.field==f?UIMenuElementStateOn:UIMenuElementStateOff;
+        [actions addObject:a];
+    }
+    UIBarButtonItem *button=[[UIBarButtonItem alloc] initWithTitle:@"筛选" menu:[UIMenu menuWithTitle:@"选择要查看和修改的权限" children:actions]];
+    button.enabled=!self.busy;
+    return button;
+}
 - (void)filterChanged {
     [self.selected removeAllObjects];
     [self updateSearchResultsForSearchController:self.search];
@@ -162,7 +194,7 @@ int main(int argc,char **argv) {
     NSInteger mode=self.filter.selectedSegmentIndex;
     NSMutableArray *rows=[NSMutableArray array];
     for (BBSectionInfo *i in self.items) {
-        if (mode && i.allowsNotifications!=(mode==1)) continue;
+        if (!inFilter(i,self.field,mode)) continue;
         if (q.length && ![titleFor(i) localizedCaseInsensitiveContainsString:q] && ![i.sectionID localizedCaseInsensitiveContainsString:q]) continue;
         [rows addObject:i];
     }
@@ -174,15 +206,24 @@ int main(int argc,char **argv) {
 - (void)updateControls {
     self.navigationItem.rightBarButtonItem.title=self.batch?@"完成":@"批量";
     self.navigationItem.rightBarButtonItem.enabled=!self.busy && self.items.count;
-    self.navigationItem.leftBarButtonItem=self.batch ? [[UIBarButtonItem alloc] initWithTitle:self.selected.count?@"清空":@"全选" style:0 target:self action:@selector(selectAll)] : nil;
+    self.navigationItem.leftBarButtonItem=self.batch ? [[UIBarButtonItem alloc] initWithTitle:self.selected.count?@"清空":@"全选" style:0 target:self action:@selector(selectAll)] : [self filterButton];
     if (self.batch) {
-        UIBarButtonItem *on=[[UIBarButtonItem alloc] initWithTitle:@"开启" style:0 target:self action:@selector(turnOn)];
-        UIBarButtonItem *off=[[UIBarButtonItem alloc] initWithTitle:@"关闭" style:0 target:self action:@selector(turnOff)];
-        off.tintColor=UIColor.systemRedColor;
-        on.enabled=off.enabled=self.selected.count && !self.busy;
+        __weak NotifyController *weakSelf=self;
+        NSArray *values=choices(self.field);
+        NSMutableArray *items=[NSMutableArray array];
         UIBarButtonItem *count=[[UIBarButtonItem alloc] initWithTitle:[NSString stringWithFormat:@"已选 %lu",(unsigned long)self.selected.count] style:0 target:nil action:nil];
         count.enabled=NO;
-        self.toolbarItems=@[on,[UIBarButtonItem flexibleSpaceItem],count,[UIBarButtonItem flexibleSpaceItem],off];
+        [items addObject:count];
+        for (NSInteger v=0;v<(NSInteger)values.count;v++) {
+            [items addObject:[UIBarButtonItem flexibleSpaceItem]];
+            UIAction *action=[UIAction actionWithTitle:values[v] image:nil identifier:nil handler:^(UIAction *a){
+                [weakSelf confirm:v];
+            }];
+            UIBarButtonItem *item=[[UIBarButtonItem alloc] initWithPrimaryAction:action menu:nil];
+            item.enabled=self.selected.count && !self.busy;
+            [items addObject:item];
+        }
+        self.toolbarItems=items;
     }
     if (!self.busy) self.status.text=!self.items.count ? @"未读取到通知设置\n请检查越狱状态，下拉重试" : [NSString stringWithFormat:@"显示 %lu 项 · 共 %lu 项\n点按应用查看详细权限",(unsigned long)self.shown.count,(unsigned long)self.items.count];
 }
@@ -218,6 +259,10 @@ int main(int argc,char **argv) {
         if (i.pushSettings&BadgeOn) [summary addObject:@"标记"];
     }
     c.secondaryText=summary.count?[summary componentsJoinedByString:@" · "]:i.sectionID;
+    if (self.field!=Permission) {
+        NSString *suffix=i.allowsNotifications?@"":@" · 总通知已关闭";
+        c.secondaryText=[NSString stringWithFormat:@"%@ · %@%@",fieldName(self.field),settingName(i,self.field),suffix];
+    }
     c.secondaryTextProperties.numberOfLines=1;
     c.secondaryTextProperties.color=UIColor.secondaryLabelColor;
     UIImage *icon=[self.icons objectForKey:i.sectionID];
@@ -233,13 +278,36 @@ int main(int argc,char **argv) {
     if (self.batch) {
         cell.accessoryView=nil;
         cell.accessoryType=[self.selected containsObject:i.sectionID]?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
-        c.secondaryText=[NSString stringWithFormat:@"%@ · %@",editable(i)?(i.allowsNotifications?@"已开启":@"已关闭"):@"受限",i.sectionID];
+        c.secondaryText=[NSString stringWithFormat:@"%@ · %@",editable(i)?settingName(i,self.field):@"受限",fieldName(self.field)];
         cell.contentConfiguration=c;
+    } else if (choices(self.field).count>2) {
+        __weak NotifyController *weakSelf=self;
+        Field field=self.field;
+        NSArray *values=choices(field);
+        NSMutableArray *actions=[NSMutableArray array];
+        for (NSInteger v=0;v<(NSInteger)values.count;v++) {
+            UIAction *action=[UIAction actionWithTitle:values[v] image:nil identifier:nil handler:^(UIAction *a) {
+                if (weakSelf.field==field && !weakSelf.batch && setting(i,field)!=v)
+                    [weakSelf apply:@[i.sectionID] value:v];
+            }];
+            action.state=setting(i,field)==v?UIMenuElementStateOn:UIMenuElementStateOff;
+            [actions addObject:action];
+        }
+        UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];
+        [button setTitle:[settingName(i,field) stringByAppendingString:@" ▾"] forState:UIControlStateNormal];
+        button.accessibilityLabel=[NSString stringWithFormat:@"%@，%@，%@",titleFor(i),fieldName(field),settingName(i,field)];
+        button.menu=[UIMenu menuWithTitle:fieldName(field) children:actions];
+        button.showsMenuAsPrimaryAction=YES;
+        button.enabled=editable(i) && !self.busy;
+        button.frame=CGRectMake(0,0,76,44);
+        cell.accessoryType=UITableViewCellAccessoryNone;
+        cell.accessoryView=button;
     } else {
         UISwitch *sw=[UISwitch new];
-        sw.on=i.allowsNotifications;
+        sw.on=setting(i,self.field);
+        sw.tag=self.field;
         sw.enabled=editable(i) && !self.busy;
-        sw.accessibilityLabel=titleFor(i);
+        sw.accessibilityLabel=[NSString stringWithFormat:@"%@，%@",titleFor(i),fieldName(self.field)];
         sw.accessibilityIdentifier=i.sectionID;
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryType=UITableViewCellAccessoryNone; cell.accessoryView=sw;
@@ -265,31 +333,31 @@ int main(int argc,char **argv) {
     [t reloadRowsAtIndexPaths:@[p] withRowAnimation:UITableViewRowAnimationNone];
 }
 - (void)changed:(UISwitch *)sender {
-    [self apply:@[sender.accessibilityIdentifier] enabled:sender.isOn];
+    if (sender.tag==self.field && !self.batch)
+        [self apply:@[sender.accessibilityIdentifier] value:sender.isOn];
 }
-- (void)turnOn { [self confirm:YES]; }
-- (void)turnOff { [self confirm:NO]; }
-- (void)confirm:(BOOL)on {
+- (void)confirm:(NSInteger)value {
     NSMutableArray *keys=[NSMutableArray array], *names=[NSMutableArray array];
     for (BBSectionInfo *i in self.shown) {
-        if ([self.selected containsObject:i.sectionID] && i.allowsNotifications!=on) {
+        if ([self.selected containsObject:i.sectionID] && setting(i,self.field)!=value) {
             [keys addObject:i.sectionID];
             if (names.count<5) [names addObject:titleFor(i)];
         }
     }
-    NSString *title=keys.count?[NSString stringWithFormat:@"%@ %lu 个应用的通知？",on?@"开启":@"关闭",(unsigned long)keys.count]:@"所选应用无需更改";
+    NSString *title=keys.count?[NSString stringWithFormat:@"将 %lu 个应用的「%@」设为「%@」？",(unsigned long)keys.count,fieldName(self.field),choices(self.field)[value]]:@"所选应用无需更改";
     NSString *message=[names componentsJoinedByString:@"、"];
     if (keys.count>names.count) message=[message stringByAppendingString:@" 等"];
     UIAlertController *a=[UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:keys.count?@"取消":@"好" style:UIAlertActionStyleCancel handler:nil]];
-    if (keys.count) [a addAction:[UIAlertAction actionWithTitle:@"确定" style:on?UIAlertActionStyleDefault:UIAlertActionStyleDestructive handler:^(UIAlertAction *action){
+    if (keys.count) [a addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action){
         [self toggleBatch];
-        [self apply:keys enabled:on];
+        [self apply:keys value:value];
     }]];
     [self presentViewController:a animated:YES completion:nil];
 }
-- (void)refresh { [self apply:@[] enabled:NO]; }
-- (void)apply:(NSArray<NSString *> *)keys enabled:(BOOL)on {
+- (void)refresh { [self apply:@[] value:0]; }
+- (void)apply:(NSArray<NSString *> *)keys value:(NSInteger)value {
+    Field field=self.field;
     if (self.busy) return;
     self.busy=YES;
     self.tableView.userInteractionEnabled=NO;
@@ -305,9 +373,9 @@ int main(int argc,char **argv) {
             for (NSString *key in keys) {
                 @autoreleasepool {
                     BBSectionInfo *i=[[g sectionInfoForSectionID:key] copy];
-                    if (![i.sectionID isEqual:key] || !editable(i) || i.suppressFromSettings) continue;
-                    if (i.allowsNotifications!=on) {
-                        i.allowsNotifications=on;
+                    if (![i.sectionID isEqual:key] || !editable(i) || !supports(i,field)) continue;
+                    if (setting(i,field)!=value) {
+                        updateField(i,field,value);
                         [g setSectionInfo:i forSectionID:key];
                     }
                 }
@@ -320,7 +388,7 @@ int main(int argc,char **argv) {
                 [failed removeAllObjects];
                 for (NSString *key in keys) {
                     BBSectionInfo *info=byID[key];
-                    if (!info || info.allowsNotifications!=on) [failed addObject:info?titleFor(info):key];
+                    if (!info || !supports(info,field) || !matches(info,field,value)) [failed addObject:info?titleFor(info):key];
                 }
                 if (!failed.count) break;
             }
