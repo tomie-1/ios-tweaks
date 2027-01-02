@@ -30,6 +30,7 @@ static NSString *titleFor(BBSectionInfo *i) {
 }
 #import "Detail.h"
 #import "Filter.h"
+#import "StatusBar.h"
 
 static int check(void) {
     BBSettingsGateway *g=gateway();
@@ -107,7 +108,7 @@ int main(int argc,char **argv) {
 
 @interface NotifyController : UITableViewController <UISearchResultsUpdating>
 @property(nonatomic,strong) NSArray<BBSectionInfo *> *items, *shown;
-@property(nonatomic,strong) UISegmentedControl *filter;
+@property(nonatomic,strong) NotificationFilterBar *filter;
 @property(nonatomic,strong) UISearchController *search;
 @property(nonatomic,strong) NSMutableSet<NSString *> *selected;
 @property(nonatomic,strong) NSCache *icons;
@@ -136,20 +137,16 @@ int main(int argc,char **argv) {
     self.navigationItem.searchController=self.search;
     self.navigationItem.hidesSearchBarWhenScrolling=NO;
     self.definesPresentationContext=YES;
-    self.filter=[[UISegmentedControl alloc] initWithItems:@[@"全部",@"已开启",@"已关闭"]];
-    self.filter.selectedSegmentIndex=0;
+    self.filter=[[NotificationFilterBar alloc] initWithFrame:CGRectMake(0,0,self.tableView.bounds.size.width,56)];
+    [self.filter setLabels:@[@"全部",@"已开启",@"已关闭"]];
     [self.filter addTarget:self action:@selector(filterChanged) forControlEvents:UIControlEventValueChanged];
-    UIView *header=[[UIView alloc] initWithFrame:CGRectMake(0,0,self.view.bounds.size.width,54)];
-    self.filter.frame=CGRectInset(header.bounds,20,10);
-    self.filter.autoresizingMask=UIViewAutoresizingFlexibleWidth;
-    [header addSubview:self.filter];
-    self.tableView.tableHeaderView=header;
+    self.tableView.tableHeaderView=self.filter;
     self.tableView.rowHeight=66;
     self.tableView.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
     self.refreshControl=[UIRefreshControl new];
     [self.refreshControl addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"批量" style:0 target:self action:@selector(toggleBatch)];
-    self.status=[[UILabel alloc] initWithFrame:CGRectMake(0,0,header.bounds.size.width,90)];
+    self.status=[[UILabel alloc] initWithFrame:CGRectMake(0,0,self.tableView.bounds.size.width,90)];
     self.status.textAlignment=NSTextAlignmentCenter;
     self.status.numberOfLines=0;
     self.status.textColor=UIColor.secondaryLabelColor;
@@ -158,17 +155,16 @@ int main(int argc,char **argv) {
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(active:) name:UIApplicationDidBecomeActiveNotification object:nil];
     [self refresh];
 }
+#import "FilterUITest.h"
 - (void)active:(NSNotification *)note { [self refresh]; }
 - (void)chooseField:(Field)field {
     if (self.busy || self.batch) return;
     self.field=field;
     self.title=field==Permission?@"通知管理":fieldName(field);
-    [self.filter removeAllSegments];
     NSArray *values=choices(field);
     NSArray *labels=values.count==2?@[@"全部",@"已开启",@"已关闭"]:[@[@"全部"] arrayByAddingObjectsFromArray:values];
-    for (NSString *label in labels)
-        [self.filter insertSegmentWithTitle:label atIndex:self.filter.numberOfSegments animated:NO];
-    self.filter.selectedSegmentIndex=0;
+    [self.filter setLabels:labels];
+    [self.tableView setContentOffset:CGPointMake(0,-self.tableView.adjustedContentInset.top) animated:NO];
     [self filterChanged];
 }
 - (UIBarButtonItem *)filterButton {
@@ -410,6 +406,7 @@ int main(int argc,char **argv) {
             self.filter.enabled=YES;
             [self.refreshControl endRefreshing];
             [self updateSearchResultsForSearchController:self.search];
+            if (!keys.count) [self performSelector:@selector(checkFilterUI) withObject:nil afterDelay:0.8];
             if (failed.count) {
                 NSString *title=[NSString stringWithFormat:@"%lu 项未能确认更改",(unsigned long)failed.count];
                 UIAlertController *a=[UIAlertController alertControllerWithTitle:title message:[failed componentsJoinedByString:@"、"] preferredStyle:UIAlertControllerStyleAlert];
