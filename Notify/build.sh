@@ -1,10 +1,10 @@
 set -euo pipefail
-version=1.0.2
+version=1.0.3
 pkg=com.tomie.notify
 root=$(mktemp -d)
 app=$root/Applications/Notify.app
 mkdir -p "$app" "$root/DEBIAN"
-clang -fuse-ld=lld -fmodules -target arm64-apple-ios15.0 -isysroot "$TOOLCHAIN_DIR/$SDK_NAME" -fobjc-arc -Os -Wall -framework Foundation -framework UIKit main.m -o "$app/Notify"
+clang -fuse-ld=lld -fmodules -target arm64-apple-ios15.0 -isysroot "$TOOLCHAIN_DIR/$SDK_NAME" -fobjc-arc -Os -Wall -framework Foundation -framework UIKit -framework UserNotifications main.m -o "$app/Notify"
 "$TOOLCHAIN_DIR/ldid" -Sentitlements.plist "$app/Notify"
 python3 - "$version" "$app/Info.plist" <<'PYTHON'
 import sys,plistlib

@@ -1,3 +1,4 @@
+#import <UserNotifications/UserNotifications.h>
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <unistd.h>
@@ -33,21 +34,53 @@ static int check(void) {
         [stats addObject:[NSString stringWithFormat:@"allow=%d editable=%d hidden=%d auth=%ld",i.allowsNotifications,editable(i),i.suppressFromSettings,(long)i.authorizationStatus]];
     }
     for (NSString *s in stats) printf("%s count=%lu\n",s.UTF8String,(unsigned long)[stats countForObject:s]);
-    for (BBSectionInfo *i in d) {
-        if (i.suppressFromSettings || !editable(i) || !i.sectionID.length) continue;
-        BBSectionInfo *original=[g sectionInfoForSectionID:i.sectionID];
-        if (!original) continue;
-        BOOL state=original.allowsNotifications;
-        NSInteger auth=original.authorizationStatus;
-        original.allowsNotifications=!state;
-        printf("in-memory only: %d/%ld -> %d/%ld\n",state,(long)auth,original.allowsNotifications,(long)original.authorizationStatus);
-        return 0;
+    return 0;
+}
+
+// Device smoke test. Only ever target this app, never a caller-supplied ID.
+static int testOwnPermission(void) {
+    NSString *key=@"com.tomie.notify";
+    if (![NSBundle.mainBundle.bundleIdentifier isEqual:key]) return 2;
+    BBSettingsGateway *g=gateway();
+    BBSectionInfo *before=[g sectionInfoForSectionID:key];
+    if (!before) {
+        dispatch_semaphore_t done=dispatch_semaphore_create(0);
+        [[UNUserNotificationCenter currentNotificationCenter]
+            requestAuthorizationWithOptions:UNAuthorizationOptionProvisional|UNAuthorizationOptionAlert
+            completionHandler:^(BOOL granted,NSError *error) {
+                printf("provisional=%d error=%ld\n",granted,(long)error.code);
+                dispatch_semaphore_signal(done);
+            }];
+        dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC));
+        usleep(400000);
+        before=[g sectionInfoForSectionID:key];
     }
-    return 2;
+    if (!before || ![before.sectionID isEqual:key] || before.isRestricted || before.usesManagedSettings) {
+        printf("no own editable section\n");
+        return 3;
+    }
+    BBSectionInfo *trial=[g sectionInfoForSectionID:key];
+    if (!trial || trial==before) return 4;
+    BOOL changed=NO;
+    @try {
+        trial.allowsNotifications=!before.allowsNotifications;
+        [g setSectionInfo:trial forSectionID:key];
+        usleep(600000);
+        BBSectionInfo *after=[gateway() sectionInfoForSectionID:key];
+        changed=after && after.allowsNotifications!=before.allowsNotifications;
+        printf("own before=%d/%ld trial=%d/%ld\n",before.allowsNotifications,(long)before.authorizationStatus,after.allowsNotifications,(long)after.authorizationStatus);
+    } @finally {
+        [g setSectionInfo:before forSectionID:key];
+    }
+    usleep(600000);
+    BBSectionInfo *restored=[gateway() sectionInfoForSectionID:key];
+    printf("own restored=%d/%ld\n",restored.allowsNotifications,(long)restored.authorizationStatus);
+    return changed && restored && restored.authorizationStatus==before.authorizationStatus && restored.allowsNotifications==before.allowsNotifications ? 0 : 5;
 }
 int main(int argc,char **argv) {
     @autoreleasepool {
         if (argc==2 && !strcmp(argv[1],"--check")) return check();
+        if (argc==2 && !strcmp(argv[1],"--test-own")) return testOwnPermission();
         return UIApplicationMain(argc,argv,nil,@"NotifyDelegate");
     }
 }
@@ -81,6 +114,7 @@ static NSString *titleFor(BBSectionInfo *i) {
     self.search=[[UISearchController alloc] initWithSearchResultsController:nil];
     self.search.obscuresBackgroundDuringPresentation=NO;
     self.search.hidesNavigationBarDuringPresentation=NO;
+    self.search.automaticallyShowsCancelButton=NO;
 
     self.search.searchBar.placeholder=@"搜索应用或标识符";
     self.search.searchResultsUpdater=self;
