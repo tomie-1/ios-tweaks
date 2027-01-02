@@ -4,7 +4,7 @@
 
 @interface BBSectionInfo : NSObject
 @property BOOL allowsNotifications;
-@property(readonly) BOOL isModificationAllowed, suppressFromSettings;
+@property(readonly) BOOL isRestricted, usesManagedSettings, isModificationAllowed, suppressFromSettings;
 @property(readonly) NSString *sectionID, *displayName, *appName;
 @property(readonly) NSInteger authorizationStatus;
 @end
@@ -18,6 +18,11 @@ static BBSettingsGateway *gateway(void) {
     dlopen("/System/Library/PrivateFrameworks/BulletinBoard.framework/BulletinBoard", RTLD_NOW);
     return [NSClassFromString(@"BBSettingsGateway") new];
 }
+static BOOL editable(BBSectionInfo *i) {
+    return i && !i.isRestricted && !i.suppressFromSettings &&
+        (!i.usesManagedSettings || i.isModificationAllowed);
+}
+
 static int check(void) {
     BBSettingsGateway *g=gateway();
     NSArray *d=[g allSectionInfo];
@@ -25,11 +30,11 @@ static int check(void) {
     if (![d isKindOfClass:NSArray.class] || !d.count) return 1;
     NSCountedSet *stats=[NSCountedSet new];
     for (BBSectionInfo *i in d) {
-        [stats addObject:[NSString stringWithFormat:@"allow=%d editable=%d hidden=%d auth=%ld",i.allowsNotifications,i.isModificationAllowed,i.suppressFromSettings,(long)i.authorizationStatus]];
+        [stats addObject:[NSString stringWithFormat:@"allow=%d editable=%d hidden=%d auth=%ld",i.allowsNotifications,editable(i),i.suppressFromSettings,(long)i.authorizationStatus]];
     }
     for (NSString *s in stats) printf("%s count=%lu\n",s.UTF8String,(unsigned long)[stats countForObject:s]);
     for (BBSectionInfo *i in d) {
-        if (i.suppressFromSettings || !i.isModificationAllowed || !i.sectionID.length) continue;
+        if (i.suppressFromSettings || !editable(i) || !i.sectionID.length) continue;
         BBSectionInfo *original=[g sectionInfoForSectionID:i.sectionID];
         if (!original) continue;
         BOOL state=original.allowsNotifications;
@@ -76,6 +81,7 @@ static NSString *titleFor(BBSectionInfo *i) {
     self.search=[[UISearchController alloc] initWithSearchResultsController:nil];
     self.search.obscuresBackgroundDuringPresentation=NO;
     self.search.hidesNavigationBarDuringPresentation=NO;
+
     self.search.searchBar.placeholder=@"搜索应用或标识符";
     self.search.searchResultsUpdater=self;
     self.navigationItem.searchController=self.search;
@@ -90,6 +96,7 @@ static NSString *titleFor(BBSectionInfo *i) {
     [header addSubview:self.filter];
     self.tableView.tableHeaderView=header;
     self.tableView.rowHeight=66;
+    self.tableView.keyboardDismissMode=UIScrollViewKeyboardDismissModeOnDrag;
     self.refreshControl=[UIRefreshControl new];
     [self.refreshControl addTarget:self action:@selector(refresh) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"批量" style:0 target:self action:@selector(toggleBatch)];
@@ -139,7 +146,7 @@ static NSString *titleFor(BBSectionInfo *i) {
 - (void)toggleBatch {
     [self.search.searchBar resignFirstResponder];
     [self.selected removeAllObjects];
-    // Use custom checkmarks so filtering preserves selection by identifier.
+    // Keep selection keyed by identifier when the list changes.
     self.batch=!self.batch;
     [self.navigationController setToolbarHidden:!self.batch animated:YES];
     [self updateControls];
@@ -147,13 +154,11 @@ static NSString *titleFor(BBSectionInfo *i) {
 }
 - (void)selectAll {
     if (self.selected.count) [self.selected removeAllObjects];
-    else for (BBSectionInfo *i in self.shown) if (i.isModificationAllowed) [self.selected addObject:i.sectionID];
+    else for (BBSectionInfo *i in self.shown) if (editable(i)) [self.selected addObject:i.sectionID];
     [self updateControls];
     [self.tableView reloadData];
 }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.shown.count; }
-- (UITableViewCellEditingStyle)tableView:(UITableView *)t editingStyleForRowAtIndexPath:(NSIndexPath *)p { return UITableViewCellEditingStyleNone; }
-- (BOOL)tableView:(UITableView *)t shouldIndentWhileEditingRowAtIndexPath:(NSIndexPath *)p { return NO; }
 - (UITableViewCell *)tableView:(UITableView *)t cellForRowAtIndexPath:(NSIndexPath *)p {
     UITableViewCell *cell=[t dequeueReusableCellWithIdentifier:@"app"];
     if (!cell) cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"app"];
@@ -177,12 +182,12 @@ static NSString *titleFor(BBSectionInfo *i) {
     if (self.batch) {
         cell.accessoryView=nil;
         cell.accessoryType=[self.selected containsObject:i.sectionID]?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
-        c.secondaryText=[NSString stringWithFormat:@"%@ · %@",i.isModificationAllowed?(i.allowsNotifications?@"已开启":@"已关闭"):@"受限",i.sectionID];
+        c.secondaryText=[NSString stringWithFormat:@"%@ · %@",editable(i)?(i.allowsNotifications?@"已开启":@"已关闭"):@"受限",i.sectionID];
         cell.contentConfiguration=c;
     } else {
         UISwitch *sw=[UISwitch new];
         sw.on=i.allowsNotifications;
-        sw.enabled=i.isModificationAllowed && !self.busy;
+        sw.enabled=editable(i) && !self.busy;
         sw.accessibilityLabel=titleFor(i);
         sw.accessibilityIdentifier=i.sectionID;
         [sw addTarget:self action:@selector(changed:) forControlEvents:UIControlEventValueChanged];
@@ -193,7 +198,7 @@ static NSString *titleFor(BBSectionInfo *i) {
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p {
     [t deselectRowAtIndexPath:p animated:NO];
     BBSectionInfo *i=self.shown[p.row];
-    if (!self.batch || !i.isModificationAllowed || self.busy) return;
+    if (!self.batch || !editable(i) || self.busy) return;
     if ([self.selected containsObject:i.sectionID]) [self.selected removeObject:i.sectionID];
     else [self.selected addObject:i.sectionID];
     [self updateControls];
@@ -228,6 +233,7 @@ static NSString *titleFor(BBSectionInfo *i) {
     if (self.busy) return;
     self.busy=YES;
     self.tableView.userInteractionEnabled=NO;
+    self.navigationItem.prompt=keys.count?@"正在更新通知设置…":nil;
     self.status.text=keys.count?@"正在更新通知设置…":@"正在读取通知设置…";
     [self updateControls];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
@@ -238,7 +244,7 @@ static NSString *titleFor(BBSectionInfo *i) {
             for (NSString *key in keys) {
                 @autoreleasepool {
                     BBSectionInfo *i=[g sectionInfoForSectionID:key];
-                    if (![i.sectionID isEqual:key] || !i.isModificationAllowed || i.suppressFromSettings) continue;
+                    if (![i.sectionID isEqual:key] || !editable(i) || i.suppressFromSettings) continue;
                     if (i.allowsNotifications!=on) {
                         i.allowsNotifications=on;
                         [g setSectionInfo:i forSectionID:key];
@@ -249,9 +255,10 @@ static NSString *titleFor(BBSectionInfo *i) {
             for (int attempt=0;attempt<4;attempt++) {
                 if (keys.count) usleep(100000*(attempt+1));
                 all=[g allSectionInfo];
+                NSDictionary *byID=[NSDictionary dictionaryWithObjects:all ?: @[] forKeys:[all valueForKey:@"sectionID"] ?: @[]];
                 [failed removeAllObjects];
                 for (NSString *key in keys) {
-                    BBSectionInfo *info=[g sectionInfoForSectionID:key];
+                    BBSectionInfo *info=byID[key];
                     if (!info || info.allowsNotifications!=on) [failed addObject:info?titleFor(info):key];
                 }
                 if (!failed.count) break;
@@ -268,6 +275,7 @@ static NSString *titleFor(BBSectionInfo *i) {
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             self.items=rows;
+            self.navigationItem.prompt=nil;
             self.busy=NO;
             self.tableView.userInteractionEnabled=YES;
             [self.refreshControl endRefreshing];
