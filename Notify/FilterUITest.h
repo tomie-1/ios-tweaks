@@ -16,6 +16,17 @@
         UIView *hit=[window hitTest:center withEvent:nil];
         [report appendFormat:@"%@ hit=%d menu=%d items=%lu\n",button.currentTitle,hit==button,button.showsMenuAsPrimaryAction && button.enabled,(unsigned long)button.menu.children.count];
     }
+    for (Field f=Permission;f<=Grouping;f++) {
+        [self chooseField:f];
+        NSUInteger excluded=0,invalid=0;
+        for (BBSectionInfo *i in self.shown) {
+            if (!i.allowsNotifications) excluded++;
+            if ((f==Preview || f==Grouping) && !i.showsInLockScreen && !i.showsInNotificationCenter &&
+                !(supports(i,Banner) && setting(i,Banner))) invalid++;
+        }
+        [report appendFormat:@"%@ rows=%lu masterOff=%lu missingDisplay=%lu\n",fieldName(f),(unsigned long)self.shown.count,(unsigned long)excluded,(unsigned long)invalid];
+    }
+    [self chooseField:Audio];
     for (NSInteger idx=0;idx<3;idx++) {
         [self chooseMode:idx];
         BOOL correct=self.mode==idx;

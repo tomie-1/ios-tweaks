@@ -278,8 +278,7 @@ int main(int argc,char **argv) {
     }
     c.secondaryText=summary.count?[summary componentsJoinedByString:@" · "]:i.sectionID;
     if (self.field!=Permission) {
-        NSString *suffix=i.allowsNotifications?@"":@" · 总通知已关闭";
-        c.secondaryText=[NSString stringWithFormat:@"%@ · %@%@",fieldName(self.field),settingName(i,self.field),suffix];
+        c.secondaryText=[NSString stringWithFormat:@"%@ · %@",fieldName(self.field),settingName(i,self.field)];
     }
     c.secondaryTextProperties.numberOfLines=1;
     c.secondaryTextProperties.color=UIColor.secondaryLabelColor;
@@ -390,7 +389,7 @@ int main(int argc,char **argv) {
             for (NSString *key in keys) {
                 @autoreleasepool {
                     BBSectionInfo *i=[[g sectionInfoForSectionID:key] copy];
-                    if (![i.sectionID isEqual:key] || !editable(i) || !supports(i,field)) continue;
+                    if (![i.sectionID isEqual:key] || !editable(i) || !availableField(i,field)) continue;
                     if (setting(i,field)!=value) {
                         updateField(i,field,value);
                         [g setSectionInfo:i forSectionID:key];
@@ -405,7 +404,7 @@ int main(int argc,char **argv) {
                 [failed removeAllObjects];
                 for (NSString *key in keys) {
                     BBSectionInfo *info=byID[key];
-                    if (!info || !supports(info,field) || !matches(info,field,value)) [failed addObject:info?titleFor(info):key];
+                    if (!info || !availableField(info,field) || !matches(info,field,value)) [failed addObject:info?titleFor(info):key];
                 }
                 if (!failed.count) break;
             }

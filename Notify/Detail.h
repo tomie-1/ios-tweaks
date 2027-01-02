@@ -10,7 +10,7 @@ static NSInteger valueFor(BBSectionInfo *i,Field field) {
         case Permission:return i.allowsNotifications;
         case Lock:return i.showsInLockScreen;
         case Center:return i.showsInNotificationCenter;
-        case Banner:return i.alertType;
+        case Banner:return (i.pushSettings & AlertOn) ? i.alertType : 0;
         case Audio:return !!(i.pushSettings & SoundOn);
         case Badges:return !!(i.pushSettings & BadgeOn);
         case Preview:return i.contentPreviewSetting;
@@ -34,6 +34,27 @@ static void updateField(BBSectionInfo *i,Field field,NSInteger value) {
 static BOOL supports(BBSectionInfo *i,Field f) {
     NSUInteger bit=f==Audio?Sound:f==Badges?Badge:f==Banner?Alert:0;
     return !bit || (i.pushSettings & bit);
+}
+// Gate children by their parents, without overwriting dormant preferences.
+static BOOL availableField(BBSectionInfo *i,Field f) {
+    if (!i || !supports(i,f)) return NO;
+    if (f==Permission) return YES;
+    if (!i.allowsNotifications) return NO;
+    if (f==Preview || f==Grouping)
+        return i.showsInLockScreen || i.showsInNotificationCenter ||
+               (supports(i,Banner) && valueFor(i,Banner)!=0);
+    return YES;
+}
+
+// Field order puts permission and presentation settings before their dependents.
+static BOOL applyDraft(BBSectionInfo *i,NSDictionary *changes) {
+    for (Field f=Permission;f<=Grouping;f++) {
+        NSNumber *v=changes[@(f)];
+        if (!v) continue;
+        if (!availableField(i,f)) return NO;
+        updateField(i,f,v.integerValue);
+    }
+    return YES;
 }
 static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
     if (!i || valueFor(i,f)!=value) return NO;
@@ -59,14 +80,17 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
     for (NSInteger f=Banner;f<=Badges;f++) if (supports(self.original,f)) [alerts addObject:@(f)];
     self.groups=@[@[@(Permission)],alerts,@[@(Preview),@(Grouping)]];
 }
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { return self.groups.count; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)t { if (![self current:Permission]) return 1;
+    return [self current:Lock] || [self current:Center] ||
+           (supports(self.original,Banner) && [self current:Banner]) ? 3 : 2; }
 - (NSInteger)tableView:(UITableView *)t numberOfRowsInSection:(NSInteger)s { return self.groups[s].count; }
 - (NSString *)tableView:(UITableView *)t titleForHeaderInSection:(NSInteger)s {
     return @[@"",@"提醒方式",@"显示选项"][s];
 }
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
-    if (!s) return self.original.sectionID;
-    if (s==1) return @"仅显示应用支持的提醒方式。关闭总开关会保留各项偏好。";
+    if (!s) return [self current:Permission] ? self.original.sectionID :
+        [self.original.sectionID stringByAppendingString:@"\n开启通知后可设置子选项，原有偏好会保留。"];
+    if (s==1) return @"开启锁定屏幕、通知中心或横幅后，可设置预览和分组。";
     return @"修改后点右上角“保存”生效。";
 }
 - (NSInteger)current:(Field)f {
@@ -103,8 +127,17 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
     NSInteger v=[sender isKindOfClass:UISwitch.class]?[(UISwitch *)sender isOn]:[(UISegmentedControl *)sender selectedSegmentIndex];
     if (valueFor(self.original,f)==v) [self.changes removeObjectForKey:@(f)];
     else self.changes[@(f)]=@(v);
+    if (f<=Banner) {
+        BBSectionInfo *draft=[self.original copy];
+        for (Field child=Permission;child<=Grouping;child++) {
+            NSNumber *change=self.changes[@(child)];
+            if (!change) continue;
+            if (availableField(draft,child)) updateField(draft,child,change.integerValue);
+            else [self.changes removeObjectForKey:@(child)];
+        }
+    }
     self.navigationItem.rightBarButtonItem.enabled=self.changes.count>0;
-    if (f==Permission) [self.tableView reloadData];
+    if (f<=Banner) [self.tableView reloadData];
 }
 - (void)save {
     NSString *key=self.original.sectionID;
@@ -118,11 +151,7 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
             BBSettingsGateway *g=gateway();
             BBSectionInfo *i=[[g sectionInfoForSectionID:key] copy];
             BOOL valid=editable(i) && [i.sectionID isEqual:key];
-            for (NSNumber *n in changes) {
-                Field f=n.integerValue;
-                if (!supports(i,f)) valid=NO;
-                updateField(i,f,[changes[n] integerValue]);
-            }
+            valid=valid && applyDraft(i,changes);
             if (valid) {
                 [g setSectionInfo:i forSectionID:key];
                 for (int pass=0;pass<4 && !ok;pass++) {
@@ -130,7 +159,7 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
                     BBSectionInfo *after=[gateway() sectionInfoForSectionID:key];
                     ok=after!=nil;
                     for (NSNumber *n in changes)
-                        if (!matches(after,n.integerValue,[changes[n] integerValue])) ok=NO;
+                        if (!availableField(after,n.integerValue) || !matches(after,n.integerValue,[changes[n] integerValue])) ok=NO;
                 }
             }
         } @catch (NSException *exception) { ok=NO; }

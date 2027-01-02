@@ -10,11 +10,10 @@ static NSArray<NSString *> *choices(Field f) {
     }
 }
 static NSInteger setting(BBSectionInfo *i,Field f) {
-    if (f==Banner && !(i.pushSettings & AlertOn)) return 0;
     return valueFor(i,f);
 }
 static BOOL inFilter(BBSectionInfo *i,Field f,NSInteger segment) {
-    if (!supports(i,f)) return NO;
+    if (!availableField(i,f)) return NO;
     if (!segment) return YES;
     NSInteger value=setting(i,f);
     if (choices(f).count==2) return value==(segment==1);
@@ -28,6 +27,8 @@ static NSString *settingName(BBSectionInfo *i,Field f) {
 static BOOL checkFilters(void) {
     BBSectionInfo *i=[NSClassFromString(@"BBSectionInfo") new];
     if (!i) return NO;
+    i.allowsNotifications=YES;
+    i.showsInLockScreen=YES;
     i.pushSettings=Badge|Sound|Alert;
     for (Field f=Permission;f<=Grouping;f++) {
         NSInteger count=choices(f).count;
@@ -41,6 +42,15 @@ static BOOL checkFilters(void) {
                 if (f!=other && setting(trial,other)!=setting(i,other)) return NO;
         }
     }
+    i.pushSettings|=SoundOn|BadgeOn;
+    i.allowsNotifications=NO;
+    for (Field f=Lock;f<=Grouping;f++)
+        for (NSInteger s=0;s<=(NSInteger)choices(f).count;s++)
+            if (inFilter(i,f,s)) return NO;
+    if (!inFilter(i,Permission,2) || applyDraft([i copy],@{@(Audio):@0})) return NO;
+    if (!applyDraft(i,@{@(Permission):@1,@(Center):@0,@(Lock):@0,@(Banner):@0})) return NO;
+    if (inFilter(i,Preview,0) || inFilter(i,Grouping,0) || !inFilter(i,Audio,1) || !inFilter(i,Badges,1)) return NO;
+    if (!applyDraft(i,@{@(Banner):@1,@(Preview):@2}) || !inFilter(i,Grouping,0)) return NO;
     i.pushSettings=0;
     return !inFilter(i,Audio,2) && !inFilter(i,Badges,0) && !inFilter(i,Banner,1);
 }
