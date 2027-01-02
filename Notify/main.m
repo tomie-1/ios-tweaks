@@ -190,7 +190,7 @@ int main(int argc,char **argv) {
         a.state=self.mode==idx?UIMenuElementStateOn:UIMenuElementStateOff;
         [modes addObject:a];
     }
-    UIAction *manual=[UIAction actionWithTitle:self.batch?@"退出批量":@"手动选择" image:[UIImage systemImageNamed:self.batch?@"xmark":@"checkmark.circle"] identifier:nil handler:^(UIAction *action){
+    UIAction *manual=[UIAction actionWithTitle:self.batch?@"完成并退出批量":@"手动选择" image:[UIImage systemImageNamed:self.batch?@"xmark":@"checkmark.circle"] identifier:nil handler:^(UIAction *action){
         [weakSelf toggleBatch];
     }];
     UIAction *all=[UIAction actionWithTitle:self.selected.count?@"清空选择":@"全选当前结果" image:[UIImage systemImageNamed:@"checkmark.circle.fill"] identifier:nil handler:^(UIAction *action){
@@ -225,8 +225,6 @@ int main(int argc,char **argv) {
 }
 - (void)updateControls {
     if (self.isViewLoaded && self.filter) [self updateMenus];
-    self.navigationItem.rightBarButtonItem=self.batch ? [[UIBarButtonItem alloc] initWithTitle:@"完成" style:UIBarButtonItemStyleDone target:self action:@selector(toggleBatch)] : nil;
-    self.navigationItem.leftBarButtonItem=self.batch ? [[UIBarButtonItem alloc] initWithTitle:self.selected.count?@"清空":@"全选" style:0 target:self action:@selector(selectAll)] : nil;
     if (self.batch) {
         __weak NotifyController *weakSelf=self;
         NSArray *values=choices(self.field);

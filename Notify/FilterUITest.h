@@ -24,7 +24,9 @@
         [report appendFormat:@"mode=%ld correct=%d rows=%lu\n",(long)idx,correct,(unsigned long)self.shown.count];
     }
     [self toggleBatch];
+    [report appendFormat:@"batch navigation buttons=%lu\n",(unsigned long)(self.navigationItem.leftBarButtonItems.count+self.navigationItem.rightBarButtonItems.count)];
     [self selectAll];
+    [report appendFormat:@"after select all navigation buttons=%lu\n",(unsigned long)(self.navigationItem.leftBarButtonItems.count+self.navigationItem.rightBarButtonItems.count)];
     [report appendFormat:@"selected=%lu\n",(unsigned long)self.selected.count];
     [self toggleBatch];
     [self.filter layoutIfNeeded];
