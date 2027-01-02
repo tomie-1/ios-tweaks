@@ -35,9 +35,9 @@
     for (UIButton *button in self.buttons) {
         BOOL current=active[button.tag].boolValue;
         button.menu=menus[button.tag];
-        button.backgroundColor=current?[UIColor.systemBlueColor colorWithAlphaComponent:0.16]:UIColor.secondarySystemGroupedBackgroundColor;
-        button.tintColor=current?UIColor.systemBlueColor:UIColor.secondaryLabelColor;
-        [button setTitleColor:current?UIColor.systemBlueColor:UIColor.labelColor forState:UIControlStateNormal];
+        button.backgroundColor=current?UIColor.systemBlueColor:UIColor.secondarySystemGroupedBackgroundColor;
+        button.tintColor=current?UIColor.whiteColor:UIColor.secondaryLabelColor;
+        [button setTitleColor:current?UIColor.whiteColor:UIColor.labelColor forState:UIControlStateNormal];
     }
 }
 - (void)layoutSubviews {
