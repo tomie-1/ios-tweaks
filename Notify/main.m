@@ -3,7 +3,9 @@
 #import <unistd.h>
 
 @interface BBSectionInfo : NSObject
-@property BOOL allowsNotifications;
+@property BOOL allowsNotifications, showsInLockScreen, showsInNotificationCenter;
+@property NSUInteger pushSettings, alertType;
+@property NSInteger contentPreviewSetting, bulletinGroupingSetting;
 @property(readonly) BOOL isRestricted, usesManagedSettings, isModificationAllowed, suppressFromSettings;
 @property(copy) NSString *sectionID, *displayName, *appName;
 @property(readonly) NSInteger authorizationStatus;
@@ -22,6 +24,11 @@ static BOOL editable(BBSectionInfo *i) {
     return i && !i.isRestricted && !i.suppressFromSettings &&
         (!i.usesManagedSettings || i.isModificationAllowed);
 }
+
+static NSString *titleFor(BBSectionInfo *i) {
+    return i.displayName.length ? i.displayName : (i.appName.length ? i.appName : i.sectionID);
+}
+#import "Detail.h"
 
 static int check(void) {
     BBSettingsGateway *g=gateway();
@@ -57,15 +64,21 @@ static int testOwnPermission(void) {
         printf("no own editable section\n");
         return 3;
     }
-    BBSectionInfo *trial=[g sectionInfoForSectionID:key];
+    BBSectionInfo *trial=[before copy];
     if (!trial || trial==before) return 4;
     BOOL changed=NO;
     @try {
-        trial.allowsNotifications=!before.allowsNotifications;
+        trial.pushSettings|=Badge|Sound|Alert;
+        NSInteger wanted[]={!before.allowsNotifications,!before.showsInLockScreen,!before.showsInNotificationCenter,2,1,1,2,1};
+        for (Field f=Permission;f<=Grouping;f++) updateField(trial,f,wanted[f]);
         [g setSectionInfo:trial forSectionID:key];
-        usleep(600000);
+        usleep(1800000);
         BBSectionInfo *after=[gateway() sectionInfoForSectionID:key];
         changed=after && after.allowsNotifications!=before.allowsNotifications;
+        for (Field f=Permission;f<=Grouping;f++) {
+            printf("field %ld expected %ld read %ld\n",(long)f,(long)wanted[f],(long)valueFor(after,f));
+            if (!matches(after,f,wanted[f])) changed=NO;
+        }
         printf("own before=%d/%ld trial=%d/%ld\n",before.allowsNotifications,(long)before.authorizationStatus,after.allowsNotifications,(long)after.authorizationStatus);
     } @finally {
         [g setSectionInfo:before forSectionID:key];
@@ -73,6 +86,8 @@ static int testOwnPermission(void) {
     usleep(600000);
     BBSectionInfo *restored=[gateway() sectionInfoForSectionID:key];
     printf("own restored=%d/%ld\n",restored.allowsNotifications,(long)restored.authorizationStatus);
+    if (!restored || restored.pushSettings!=before.pushSettings) return 6;
+    for (Field f=Permission;f<=Grouping;f++) if (valueFor(restored,f)!=valueFor(before,f)) return 7;
     return changed && restored && restored.authorizationStatus==before.authorizationStatus && restored.allowsNotifications==before.allowsNotifications ? 0 : 5;
 }
 int main(int argc,char **argv) {
@@ -86,10 +101,6 @@ int main(int argc,char **argv) {
 @interface UIImage (AppIcon)
 + (UIImage *)_applicationIconImageForBundleIdentifier:(NSString *)bundle format:(int)format scale:(CGFloat)scale;
 @end
-
-static NSString *titleFor(BBSectionInfo *i) {
-    return i.displayName.length ? i.displayName : (i.appName.length ? i.appName : i.sectionID);
-}
 
 @interface NotifyController : UITableViewController <UISearchResultsUpdating>
 @property(nonatomic,strong) NSArray<BBSectionInfo *> *items, *shown;
@@ -173,7 +184,7 @@ static NSString *titleFor(BBSectionInfo *i) {
         count.enabled=NO;
         self.toolbarItems=@[on,[UIBarButtonItem flexibleSpaceItem],count,[UIBarButtonItem flexibleSpaceItem],off];
     }
-    if (!self.busy) self.status.text=!self.items.count ? @"未读取到通知设置\n请检查越狱状态，下拉重试" : [NSString stringWithFormat:@"显示 %lu 项 · 共 %lu 项\n仅列出系统已有通知设置的应用",(unsigned long)self.shown.count,(unsigned long)self.items.count];
+    if (!self.busy) self.status.text=!self.items.count ? @"未读取到通知设置\n请检查越狱状态，下拉重试" : [NSString stringWithFormat:@"显示 %lu 项 · 共 %lu 项\n点按应用查看详细权限",(unsigned long)self.shown.count,(unsigned long)self.items.count];
 }
 - (void)toggleBatch {
     [self.search.searchBar resignFirstResponder];
@@ -198,7 +209,15 @@ static NSString *titleFor(BBSectionInfo *i) {
     UIListContentConfiguration *c=[UIListContentConfiguration subtitleCellConfiguration];
     c.text=titleFor(i);
     c.textProperties.numberOfLines=1;
-    c.secondaryText=i.sectionID;
+    NSMutableArray *summary=[NSMutableArray array];
+    if (i.allowsNotifications) {
+        if (i.showsInLockScreen) [summary addObject:@"锁屏"];
+        if (i.showsInNotificationCenter) [summary addObject:@"通知中心"];
+        if (i.alertType && (i.pushSettings&AlertOn)) [summary addObject:@"横幅"];
+        if (i.pushSettings&SoundOn) [summary addObject:@"声音"];
+        if (i.pushSettings&BadgeOn) [summary addObject:@"标记"];
+    }
+    c.secondaryText=summary.count?[summary componentsJoinedByString:@" · "]:i.sectionID;
     c.secondaryTextProperties.numberOfLines=1;
     c.secondaryTextProperties.color=UIColor.secondaryLabelColor;
     UIImage *icon=[self.icons objectForKey:i.sectionID];
@@ -210,7 +229,7 @@ static NSString *titleFor(BBSectionInfo *i) {
     c.imageProperties.maximumSize=CGSizeMake(40,40);
     c.imageProperties.cornerRadius=9;
     cell.contentConfiguration=c;
-    cell.selectionStyle=self.batch ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+    cell.selectionStyle=UITableViewCellSelectionStyleDefault;
     if (self.batch) {
         cell.accessoryView=nil;
         cell.accessoryType=[self.selected containsObject:i.sectionID]?UITableViewCellAccessoryCheckmark:UITableViewCellAccessoryNone;
@@ -230,7 +249,16 @@ static NSString *titleFor(BBSectionInfo *i) {
 - (void)tableView:(UITableView *)t didSelectRowAtIndexPath:(NSIndexPath *)p {
     [t deselectRowAtIndexPath:p animated:NO];
     BBSectionInfo *i=self.shown[p.row];
-    if (!self.batch || !editable(i) || self.busy) return;
+    if (self.busy) return;
+    if (!self.batch) {
+        Detail *detail=[[Detail alloc] initWithStyle:UITableViewStyleInsetGrouped];
+        detail.original=i;
+        __weak NotifyController *weakSelf=self;
+        detail.saved=^{ [weakSelf refresh]; };
+        [self.navigationController pushViewController:detail animated:YES];
+        return;
+    }
+    if (!editable(i)) return;
     if ([self.selected containsObject:i.sectionID]) [self.selected removeObject:i.sectionID];
     else [self.selected addObject:i.sectionID];
     [self updateControls];
@@ -276,7 +304,7 @@ static NSString *titleFor(BBSectionInfo *i) {
             BBSettingsGateway *g=gateway();
             for (NSString *key in keys) {
                 @autoreleasepool {
-                    BBSectionInfo *i=[g sectionInfoForSectionID:key];
+                    BBSectionInfo *i=[[g sectionInfoForSectionID:key] copy];
                     if (![i.sectionID isEqual:key] || !editable(i) || i.suppressFromSettings) continue;
                     if (i.allowsNotifications!=on) {
                         i.allowsNotifications=on;
@@ -287,7 +315,7 @@ static NSString *titleFor(BBSectionInfo *i) {
             NSArray *all=nil;
             for (int attempt=0;attempt<4;attempt++) {
                 if (keys.count) usleep(100000*(attempt+1));
-                all=[g allSectionInfo];
+                all=[keys.count?gateway():g allSectionInfo];
                 NSDictionary *byID=[NSDictionary dictionaryWithObjects:all ?: @[] forKeys:[all valueForKey:@"sectionID"] ?: @[]];
                 [failed removeAllObjects];
                 for (NSString *key in keys) {
