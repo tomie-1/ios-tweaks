@@ -1,4 +1,3 @@
-#import <UserNotifications/UserNotifications.h>
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <unistd.h>
@@ -6,7 +5,7 @@
 @interface BBSectionInfo : NSObject
 @property BOOL allowsNotifications;
 @property(readonly) BOOL isRestricted, usesManagedSettings, isModificationAllowed, suppressFromSettings;
-@property(readonly) NSString *sectionID, *displayName, *appName;
+@property(copy) NSString *sectionID, *displayName, *appName;
 @property(readonly) NSInteger authorizationStatus;
 @end
 @interface BBSettingsGateway : NSObject
@@ -44,17 +43,16 @@ static int testOwnPermission(void) {
     BBSettingsGateway *g=gateway();
     BBSectionInfo *before=[g sectionInfoForSectionID:key];
     if (!before) {
-        dispatch_semaphore_t done=dispatch_semaphore_create(0);
-        [[UNUserNotificationCenter currentNotificationCenter]
-            requestAuthorizationWithOptions:UNAuthorizationOptionProvisional|UNAuthorizationOptionAlert
-            completionHandler:^(BOOL granted,NSError *error) {
-                printf("provisional=%d error=%ld\n",granted,(long)error.code);
-                dispatch_semaphore_signal(done);
-            }];
-        dispatch_semaphore_wait(done,dispatch_time(DISPATCH_TIME_NOW,5*NSEC_PER_SEC));
-        usleep(400000);
+        BBSectionInfo *initial=[NSClassFromString(@"BBSectionInfo") new];
+        initial.sectionID=key;
+        initial.displayName=@"通知管理";
+        initial.appName=@"通知管理";
+        initial.allowsNotifications=NO;
+        [g setSectionInfo:initial forSectionID:key];
+        usleep(600000);
         before=[g sectionInfoForSectionID:key];
     }
+    printf("own present=%d restricted=%d managed=%d\n",!!before,before.isRestricted,before.usesManagedSettings);
     if (!before || ![before.sectionID isEqual:key] || before.isRestricted || before.usesManagedSettings) {
         printf("no own editable section\n");
         return 3;
@@ -114,7 +112,7 @@ static NSString *titleFor(BBSectionInfo *i) {
     self.search=[[UISearchController alloc] initWithSearchResultsController:nil];
     self.search.obscuresBackgroundDuringPresentation=NO;
     self.search.hidesNavigationBarDuringPresentation=NO;
-    self.search.automaticallyShowsCancelButton=NO;
+    self.search.automaticallyShowsCancelButton=YES;
 
     self.search.searchBar.placeholder=@"搜索应用或标识符";
     self.search.searchResultsUpdater=self;
@@ -267,7 +265,8 @@ static NSString *titleFor(BBSectionInfo *i) {
     if (self.busy) return;
     self.busy=YES;
     self.tableView.userInteractionEnabled=NO;
-    self.navigationItem.prompt=keys.count?@"正在更新通知设置…":nil;
+    self.filter.enabled=NO;
+    self.navigationItem.prompt=keys.count>1?@"正在更新通知设置…":nil;
     self.status.text=keys.count?@"正在更新通知设置…":@"正在读取通知设置…";
     [self updateControls];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
@@ -312,6 +311,7 @@ static NSString *titleFor(BBSectionInfo *i) {
             self.navigationItem.prompt=nil;
             self.busy=NO;
             self.tableView.userInteractionEnabled=YES;
+            self.filter.enabled=YES;
             [self.refreshControl endRefreshing];
             [self updateSearchResultsForSearchController:self.search];
             if (failed.count) {
