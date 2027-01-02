@@ -5,13 +5,15 @@
 @interface BBSectionInfo : NSObject
 @property BOOL allowsNotifications, showsInLockScreen, showsInNotificationCenter;
 @property NSUInteger pushSettings, alertType;
-@property NSInteger contentPreviewSetting, bulletinGroupingSetting;
+@property NSInteger contentPreviewSetting, bulletinGroupingSetting, announceSetting;
+@property(readonly) NSInteger timeSensitiveSetting, directMessagesSetting;
 @property(readonly) BOOL isRestricted, usesManagedSettings, isModificationAllowed, suppressFromSettings;
 @property(copy) NSString *sectionID, *displayName, *appName;
 @property(readonly) NSInteger authorizationStatus;
 @end
 @interface BBSettingsGateway : NSObject
 - (NSArray *)allSectionInfo;
+- (NSInteger)effectiveGlobalAnnounceSetting;
 - (BBSectionInfo *)sectionInfoForSectionID:(NSString *)key;
 - (void)setSectionInfo:(BBSectionInfo *)info forSectionID:(NSString *)key;
 @end
@@ -28,6 +30,10 @@ static BOOL editable(BBSectionInfo *i) {
 static NSString *titleFor(BBSectionInfo *i) {
     return i.displayName.length ? i.displayName : (i.appName.length ? i.appName : i.sectionID);
 }
+static NSInteger globalAnnouncement(BBSettingsGateway *g) {
+    if (![g respondsToSelector:@selector(effectiveGlobalAnnounceSetting)]) return 0;
+    return [g effectiveGlobalAnnounceSetting];
+}
 #import "Detail.h"
 #import "Filter.h"
 #import "StatusBar.h"
@@ -39,6 +45,9 @@ static int check(void) {
     if (![d isKindOfClass:NSArray.class] || !d.count) return 1;
     if (!checkFilters()) { puts("filter tests FAILED"); return 8; }
     puts("filter tests passed");
+    int counts[3]={0};
+    for (BBSectionInfo *i in d) if (!i.suppressFromSettings && inFilter(i,Announce,0)) counts[setting(i,Announce)]++;
+    printf("announce global=%ld eligible off=%d priority=%d all=%d\n",(long)globalAnnouncement(g),counts[0],counts[1],counts[2]);
     NSCountedSet *stats=[NSCountedSet new];
     for (BBSectionInfo *i in d) {
         [stats addObject:[NSString stringWithFormat:@"allow=%d editable=%d hidden=%d auth=%ld",i.allowsNotifications,editable(i),i.suppressFromSettings,(long)i.authorizationStatus]];
@@ -115,7 +124,7 @@ int main(int argc,char **argv) {
 @property(nonatomic,strong) UILabel *status;
 @property(nonatomic) BOOL busy, batch;
 @property(nonatomic) Field field;
-@property(nonatomic) NSInteger mode;
+@property(nonatomic) NSInteger mode, announceGlobal;
 - (void)confirm:(NSInteger)value;
 - (void)apply:(NSArray<NSString *> *)keys value:(NSInteger)value;
 @end
@@ -165,6 +174,7 @@ int main(int argc,char **argv) {
 }
 - (NSArray *)modeLabels {
     NSArray *values=choices(self.field);
+    if (self.field==Announce) return @[@"不限",@"关闭",@"仅重要",@"全部播报"];
     return values.count==2?@[@"全部",@"已开启",@"已关闭"]:[@[@"全部"] arrayByAddingObjectsFromArray:values];
 }
 - (void)chooseMode:(NSInteger)mode {
@@ -175,7 +185,7 @@ int main(int argc,char **argv) {
 - (void)updateMenus {
     __weak NotifyController *weakSelf=self;
     NSMutableArray *fields=[NSMutableArray array], *modes=[NSMutableArray array];
-    for (Field f=Permission;f<=Grouping;f++) {
+    for (Field f=Permission;f<=Announce;f++) {
         UIAction *a=[UIAction actionWithTitle:fieldName(f) image:nil identifier:nil handler:^(UIAction *action){
             [weakSelf chooseField:f];
         }];
@@ -214,6 +224,7 @@ int main(int argc,char **argv) {
     NSInteger mode=self.mode;
     NSMutableArray *rows=[NSMutableArray array];
     for (BBSectionInfo *i in self.items) {
+        if (self.field==Announce && self.announceGlobal!=2) continue;
         if (!inFilter(i,self.field,mode)) continue;
         if (q.length && ![titleFor(i) localizedCaseInsensitiveContainsString:q] && ![i.sectionID localizedCaseInsensitiveContainsString:q]) continue;
         [rows addObject:i];
@@ -225,6 +236,8 @@ int main(int argc,char **argv) {
 }
 - (void)updateControls {
     if (self.isViewLoaded && self.filter) [self updateMenus];
+    if (self.field==Announce && self.announceGlobal!=2)
+        self.filter.summary.text=self.announceGlobal==1?@"请先在系统设置中开启「播报通知」":@"系统播报状态不可用";
     if (self.batch) {
         __weak NotifyController *weakSelf=self;
         NSArray *values=choices(self.field);
@@ -307,6 +320,7 @@ int main(int argc,char **argv) {
                 if (weakSelf.field==field && !weakSelf.batch && setting(i,field)!=v)
                     [weakSelf apply:@[i.sectionID] value:v];
             }];
+            if (!accepts(i,field,v)) action.attributes=UIMenuElementAttributesDisabled;
             action.state=setting(i,field)==v?UIMenuElementStateOn:UIMenuElementStateOff;
             [actions addObject:action];
         }
@@ -338,6 +352,7 @@ int main(int argc,char **argv) {
     if (!self.batch) {
         Detail *detail=[[Detail alloc] initWithStyle:UITableViewStyleInsetGrouped];
         detail.original=i;
+        detail.announceGlobal=self.announceGlobal;
         __weak NotifyController *weakSelf=self;
         detail.saved=^{ [weakSelf refresh]; };
         [self.navigationController pushViewController:detail animated:YES];
@@ -354,9 +369,11 @@ int main(int argc,char **argv) {
         [self apply:@[sender.accessibilityIdentifier] value:sender.isOn];
 }
 - (void)confirm:(NSInteger)value {
+    NSInteger skipped=0;
     NSMutableArray *keys=[NSMutableArray array], *names=[NSMutableArray array];
     for (BBSectionInfo *i in self.shown) {
         if ([self.selected containsObject:i.sectionID] && setting(i,self.field)!=value) {
+            if (!accepts(i,self.field,value)) { skipped++; continue; }
             [keys addObject:i.sectionID];
             if (names.count<5) [names addObject:titleFor(i)];
         }
@@ -364,6 +381,7 @@ int main(int argc,char **argv) {
     NSString *title=keys.count?[NSString stringWithFormat:@"将 %lu 个应用的「%@」设为「%@」？",(unsigned long)keys.count,fieldName(self.field),choices(self.field)[value]]:@"所选应用无需更改";
     NSString *message=[names componentsJoinedByString:@"、"];
     if (keys.count>names.count) message=[message stringByAppendingString:@" 等"];
+    if (skipped) message=[message stringByAppendingFormat:@"\n跳过 %ld 个不支持该模式的应用",(long)skipped];
     UIAlertController *a=[UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:keys.count?@"取消":@"好" style:UIAlertActionStyleCancel handler:nil]];
     if (keys.count) [a addAction:[UIAlertAction actionWithTitle:@"确定" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action){
@@ -382,14 +400,17 @@ int main(int argc,char **argv) {
     self.status.text=keys.count?@"正在更新通知设置…":@"正在读取通知设置…";
     [self updateControls];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+        NSInteger global=0;
         NSMutableArray *rows=[NSMutableArray array];
         NSMutableArray *failed=[NSMutableArray array];
         @try {
             BBSettingsGateway *g=gateway();
+            global=globalAnnouncement(g);
             for (NSString *key in keys) {
+                if (field==Announce && global!=2) break;
                 @autoreleasepool {
                     BBSectionInfo *i=[[g sectionInfoForSectionID:key] copy];
-                    if (![i.sectionID isEqual:key] || !editable(i) || !availableField(i,field)) continue;
+                    if (![i.sectionID isEqual:key] || !editable(i) || !availableField(i,field) || !accepts(i,field,value)) continue;
                     if (setting(i,field)!=value) {
                         updateField(i,field,value);
                         [g setSectionInfo:i forSectionID:key];
@@ -404,7 +425,7 @@ int main(int argc,char **argv) {
                 [failed removeAllObjects];
                 for (NSString *key in keys) {
                     BBSectionInfo *info=byID[key];
-                    if (!info || !availableField(info,field) || !matches(info,field,value)) [failed addObject:info?titleFor(info):key];
+                    if ((field==Announce && global!=2) || !info || !availableField(info,field) || !matches(info,field,value)) [failed addObject:info?titleFor(info):key];
                 }
                 if (!failed.count) break;
             }
@@ -419,6 +440,7 @@ int main(int argc,char **argv) {
             [rows removeAllObjects];
         }
         dispatch_async(dispatch_get_main_queue(), ^{
+            self.announceGlobal=global;
             self.items=rows;
             self.navigationItem.prompt=nil;
             self.busy=NO;

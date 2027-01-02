@@ -2,7 +2,7 @@
 enum { Badge=1, Sound=2, Alert=4, BadgeOn=8, SoundOn=16, AlertOn=32 };
 
 typedef NS_ENUM(NSInteger, Field) {
-    Permission, Lock, Center, Banner, Audio, Badges, Preview, Grouping
+    Permission, Lock, Center, Banner, Audio, Badges, Preview, Grouping, Announce
 };
 
 static NSInteger valueFor(BBSectionInfo *i,Field field) {
@@ -14,6 +14,7 @@ static NSInteger valueFor(BBSectionInfo *i,Field field) {
         case Audio:return !!(i.pushSettings & SoundOn);
         case Badges:return !!(i.pushSettings & BadgeOn);
         case Preview:return i.contentPreviewSetting;
+        case Announce:return i.announceSetting-1;
         case Grouping:return i.bulletinGroupingSetting;
     }
     return -1;
@@ -25,6 +26,7 @@ static void updateField(BBSectionInfo *i,Field field,NSInteger value) {
         case Center:i.showsInNotificationCenter=value;break;
         case Banner:i.alertType=value;break;
         case Preview:i.contentPreviewSetting=value;break;
+        case Announce:i.announceSetting=value+1;break;
         case Grouping:i.bulletinGroupingSetting=value;break;
         default:break;
     }
@@ -32,8 +34,13 @@ static void updateField(BBSectionInfo *i,Field field,NSInteger value) {
     if (bit) i.pushSettings=value ? i.pushSettings|bit : i.pushSettings&~bit;
 }
 static BOOL supports(BBSectionInfo *i,Field f) {
+    if (f==Announce) return [i respondsToSelector:@selector(announceSetting)] && i.announceSetting>=1 && i.announceSetting<=3;
     NSUInteger bit=f==Audio?Sound:f==Badges?Badge:f==Banner?Alert:0;
     return !bit || (i.pushSettings & bit);
+}
+static BOOL accepts(BBSectionInfo *i,Field f,NSInteger value) {
+    if (f!=Announce || value!=1) return YES;
+    return i.timeSensitiveSetting!=0 || i.directMessagesSetting!=0 || i.announceSetting==2;
 }
 // Gate children by their parents, without overwriting dormant preferences.
 static BOOL availableField(BBSectionInfo *i,Field f) {
@@ -48,10 +55,10 @@ static BOOL availableField(BBSectionInfo *i,Field f) {
 
 // Field order puts permission and presentation settings before their dependents.
 static BOOL applyDraft(BBSectionInfo *i,NSDictionary *changes) {
-    for (Field f=Permission;f<=Grouping;f++) {
+    for (Field f=Permission;f<=Announce;f++) {
         NSNumber *v=changes[@(f)];
         if (!v) continue;
-        if (!availableField(i,f)) return NO;
+        if (!availableField(i,f) || !accepts(i,f,v.integerValue)) return NO;
         updateField(i,f,v.integerValue);
     }
     return YES;
@@ -63,6 +70,7 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
 
 @interface Detail : UITableViewController
 @property(nonatomic,strong) BBSectionInfo *original;
+@property(nonatomic) NSInteger announceGlobal;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber *,NSNumber *> *changes;
 @property(nonatomic,strong) NSArray<NSArray<NSNumber *> *> *groups;
 @property(nonatomic,copy) void (^saved)(void);
@@ -78,6 +86,7 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
     self.changes=[NSMutableDictionary dictionary];
     NSMutableArray *alerts=[@[@(Lock),@(Center)] mutableCopy];
     for (NSInteger f=Banner;f<=Badges;f++) if (supports(self.original,f)) [alerts addObject:@(f)];
+    if (self.announceGlobal==2 && supports(self.original,Announce)) [alerts addObject:@(Announce)];
     self.groups=@[@[@(Permission)],alerts,@[@(Preview),@(Grouping)]];
 }
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)t { if (![self current:Permission]) return 1;
@@ -90,7 +99,12 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
 - (NSString *)tableView:(UITableView *)t titleForFooterInSection:(NSInteger)s {
     if (!s) return [self current:Permission] ? self.original.sectionID :
         [self.original.sectionID stringByAppendingString:@"\n开启通知后可设置子选项，原有偏好会保留。"];
-    if (s==1) return @"开启锁定屏幕、通知中心或横幅后，可设置预览和分组。";
+    if (s==1) {
+        NSString *tip=@"开启锁定屏幕、通知中心或横幅后，可设置预览和分组。";
+        if (self.announceGlobal==1) return [tip stringByAppendingString:@"\n系统播报通知已关闭。"];
+        if ([self.groups[1] containsObject:@(Announce)]) return [tip stringByAppendingString:@"\n“仅重要”用于时效性通知和直接信息。"];
+        return tip;
+    }
     return @"修改后点右上角“保存”生效。";
 }
 - (NSInteger)current:(Field)f {
@@ -101,14 +115,15 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
     Field f=self.groups[p.section][p.row].integerValue;
     UITableViewCell *cell=[[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1 reuseIdentifier:nil];
     cell.selectionStyle=UITableViewCellSelectionStyleNone;
-    NSString *name=@[@"允许通知",@"锁定屏幕",@"通知中心",@"横幅",@"声音",@"标记",@"显示预览",@"通知分组"][f];
+    NSString *name=@[@"允许通知",@"锁定屏幕",@"通知中心",@"横幅",@"声音",@"标记",@"显示预览",@"通知分组",@"播报通知"][f];
     cell.textLabel.text=name;
-    NSArray *options=@{@(Banner):@[@"关闭",@"临时",@"持续"],@(Preview):@[@"默认",@"始终",@"解锁时",@"从不"],@(Grouping):@[@"自动",@"按应用",@"关闭"]}[@(f)];
+    NSArray *options=@{@(Announce):@[@"关闭",@"仅重要",@"全部"],@(Banner):@[@"关闭",@"临时",@"持续"],@(Preview):@[@"默认",@"始终",@"解锁时",@"从不"],@(Grouping):@[@"自动",@"按应用",@"关闭"]}[@(f)];
     UIControl *control;
     if (options) {
         UISegmentedControl *seg=[[UISegmentedControl alloc] initWithItems:options];
         NSInteger v=[self current:f];
         seg.selectedSegmentIndex=(v>=0 && v<options.count)?v:UISegmentedControlNoSegment;
+        if (f==Announce && !accepts(self.original,f,1)) [seg setEnabled:NO forSegmentAtIndex:1];
         control=seg;
     } else {
         UISwitch *sw=[UISwitch new];
@@ -129,7 +144,7 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
     else self.changes[@(f)]=@(v);
     if (f<=Banner) {
         BBSectionInfo *draft=[self.original copy];
-        for (Field child=Permission;child<=Grouping;child++) {
+        for (Field child=Permission;child<=Announce;child++) {
             NSNumber *change=self.changes[@(child)];
             if (!change) continue;
             if (availableField(draft,child)) updateField(draft,child,change.integerValue);
@@ -151,6 +166,7 @@ static BOOL matches(BBSectionInfo *i,Field f,NSInteger value) {
             BBSettingsGateway *g=gateway();
             BBSectionInfo *i=[[g sectionInfoForSectionID:key] copy];
             BOOL valid=editable(i) && [i.sectionID isEqual:key];
+            if (changes[@(Announce)] && globalAnnouncement(g)!=2) valid=NO;
             valid=valid && applyDraft(i,changes);
             if (valid) {
                 [g setSectionInfo:i forSectionID:key];

@@ -16,7 +16,7 @@
         UIView *hit=[window hitTest:center withEvent:nil];
         [report appendFormat:@"%@ hit=%d menu=%d items=%lu\n",button.currentTitle,hit==button,button.showsMenuAsPrimaryAction && button.enabled,(unsigned long)button.menu.children.count];
     }
-    for (Field f=Permission;f<=Grouping;f++) {
+    for (Field f=Permission;f<=Announce;f++) {
         [self chooseField:f];
         NSUInteger excluded=0,invalid=0;
         for (BBSectionInfo *i in self.shown) {
