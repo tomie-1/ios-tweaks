@@ -4,11 +4,14 @@ pkg=com.tomie.notify
 root=$(mktemp -d)
 app=$root/Applications/Notify.app
 mkdir -p "$app" "$root/DEBIAN"
-xcrun --sdk iphoneos clang -target arm64-apple-ios15.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" -fobjc-arc -Os -Wall -framework Foundation -framework UIKit main.m -o "$app/Notify"
-ldid -Sentitlements.plist "$app/Notify"
-cp Info.plist "$app/"
-plutil -replace CFBundleVersion -string "$version" "$app/Info.plist"
-plutil -replace CFBundleShortVersionString -string "$version" "$app/Info.plist"
+clang -fuse-ld=lld -fmodules -target arm64-apple-ios15.0 -isysroot "$TOOLCHAIN_DIR/$SDK_NAME" -fobjc-arc -Os -Wall -framework Foundation -framework UIKit main.m -o "$app/Notify"
+"$TOOLCHAIN_DIR/ldid" -Sentitlements.plist "$app/Notify"
+python3 - "$version" "$app/Info.plist" <<'PYTHON'
+import sys,plistlib
+info=plistlib.load(open("Info.plist","rb"))
+info["CFBundleVersion"]=info["CFBundleShortVersionString"]=sys.argv[1]
+plistlib.dump(info,open(sys.argv[2],"wb"))
+PYTHON
 python3 icon.py "$app"
 cat > "$root/DEBIAN/control" <<END
 Package: $pkg
